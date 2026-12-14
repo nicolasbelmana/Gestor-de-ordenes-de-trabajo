@@ -1,0 +1,34 @@
+import bcrypt from "bcryptjs";
+import jwt, { type SignOptions } from "jsonwebtoken";
+import { env } from "../config/env.js";
+import { User } from "../models/User.js";
+import type { LoginInput } from "../schemas/auth.schema.js";
+import { ApiError } from "../utils/ApiError.js";
+
+export async function login(input: LoginInput): Promise<{ token: string; user: { id: string; nombre: string; email: string; rol: "JEFE" | "SUPERVISOR" | "TECNICO" } }> {
+  const user = await User.findOne({ email: input.email, activo: true }).select("+passwordHash").lean();
+  if (!user) {
+    throw new ApiError(401, "Credenciales invalidas");
+  }
+
+  const validPassword = await bcrypt.compare(input.password, user.passwordHash);
+  if (!validPassword) {
+    throw new ApiError(401, "Credenciales invalidas");
+  }
+
+  const token = jwt.sign(
+    { sub: user._id.toString(), rol: user.rol },
+    env.JWT_SECRET,
+    { expiresIn: env.JWT_EXPIRES_IN } as SignOptions
+  );
+
+  return {
+    token,
+    user: {
+      id: user._id.toString(),
+      nombre: user.nombre,
+      email: user.email,
+      rol: user.rol
+    }
+  };
+}

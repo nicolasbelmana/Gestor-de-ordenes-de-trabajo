@@ -1,0 +1,64 @@
+# Dependencies and caches
+node_modules/
+**/node_modules/
+.npm/
+**/.npm/
+.eslintcache
+**/.eslintcache
+.vite/
+**/.vite/
+.parcel-cache/
+**/.parcel-cache/
+
+# Compiled output and test coverage
+dist/
+**/dist/
+build/
+**/build/
+out/
+**/out/
+coverage/
+**/coverage/
+*.tsbuildinfo
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.pem
+**/*.pem
+*.key
+**/*.key
+
+# Local uploads and storage
+/uploads/*
+/backend/uploads/*
+!uploads/.gitkeep
+!backend/uploads/.gitkeep
+!**/uploads/.gitkeep
+storage/
+**/storage/
+
+# Temporary databases and test output
+.mongodb-memory-server/
+mongodb-data/
+test-db/
+tmp/
+temp/
+*.sqlite
+*.sqlite-*
+*.db
+test-results/
+playwright-report/
+
+# Operating system, editor, and temporary files
+.DS_Store
+Thumbs.db
+.directory
+*.log
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~
