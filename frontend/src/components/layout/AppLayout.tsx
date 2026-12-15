@@ -1,16 +1,10 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { Bell, ClipboardCheck, ClipboardList, LogOut } from "lucide-react";
+import { ClipboardCheck, ClipboardList, LogOut } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { useQuery } from "@tanstack/react-query";
-import { listNotifications } from "../../api/detail";
+import { NotificationBell } from "./NotificationBell";
 
 export function AppLayout(): JSX.Element {
   const { user, logout } = useAuth();
-  const notifications = useQuery({
-    queryKey: ["notifications"],
-    queryFn: listNotifications,
-    refetchInterval: 30000
-  });
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900">
@@ -20,14 +14,7 @@ export function AppLayout(): JSX.Element {
           <p className="text-xs text-slate-500">{user?.nombre} · {user?.rol}</p>
         </div>
         <div className="flex items-center gap-1">
-          <button className="relative flex min-h-11 min-w-11 items-center justify-center rounded-lg" aria-label="Notificaciones">
-            <Bell size={20} />
-            {(notifications.data?.unreadCount ?? 0) > 0 && (
-              <span className="absolute right-1 top-1 rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">
-                {notifications.data?.unreadCount}
-              </span>
-            )}
-          </button>
+          <NotificationBell />
           <button onClick={logout} className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm" aria-label="Cerrar sesion">
             <LogOut size={18} />
             <span className="hidden sm:inline">Salir</span>

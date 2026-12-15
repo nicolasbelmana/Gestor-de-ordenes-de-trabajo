@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { approveWorkOrder, getPendingApprovals, rejectWorkOrder } from "../api/workOrders";
+import { ActionModal } from "../components/ui/ActionModal";
 import type { WorkOrderContract } from "../types/contracts";
 
 export function ApprovalsPage(): JSX.Element {
   const queryClient = useQueryClient();
+  const [approving, setApproving] = useState<WorkOrderContract | null>(null);
   const [rejecting, setRejecting] = useState<WorkOrderContract | null>(null);
   const [observacion, setObservacion] = useState("");
 
@@ -15,6 +17,7 @@ export function ApprovalsPage(): JSX.Element {
   const approve = useMutation({
     mutationFn: approveWorkOrder,
     onSuccess: async () => {
+      setApproving(null);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["pending-approvals"] }),
         queryClient.invalidateQueries({ queryKey: ["work-orders"] })
@@ -52,7 +55,7 @@ export function ApprovalsPage(): JSX.Element {
                   {order.solicitudCambio?.notaSolicitante && <p className="mt-2 rounded bg-slate-100 p-2 text-sm">Nota: {order.solicitudCambio.notaSolicitante}</p>}
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={() => approve.mutate(order._id)} disabled={approve.isPending} className="min-h-11 rounded-lg bg-emerald-600 px-4 font-bold text-white disabled:opacity-60">Aprobar</button>
+                  <button onClick={() => setApproving(order)} disabled={approve.isPending} className="min-h-11 rounded-lg bg-emerald-600 px-4 font-bold text-white disabled:opacity-60">Aprobar</button>
                   <button onClick={() => { setRejecting(order); setObservacion(""); }} className="min-h-11 rounded-lg bg-red-600 px-4 font-bold text-white">Rechazar</button>
                 </div>
               </div>
@@ -64,22 +67,66 @@ export function ApprovalsPage(): JSX.Element {
         </div>
       )}
 
-      {rejecting && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-3 sm:items-center" role="dialog" aria-modal="true">
-          <section className="w-full max-w-md rounded-xl bg-white p-5">
-            <h2 className="font-bold">Motivo del rechazo</h2>
-            <label className="mt-3 block text-sm">Observacion obligatoria
-              <textarea required minLength={3} value={observacion} onChange={(event) => setObservacion(event.target.value)} className="mt-2 min-h-28 w-full rounded-lg border px-3 py-2" />
-            </label>
-            {reject.isError && <p role="alert" className="mt-3 text-sm text-red-700">Debes indicar una observacion valida.</p>}
-            <div className="mt-4 flex justify-end gap-2">
-              <button onClick={() => setRejecting(null)} className="min-h-11 rounded-lg border px-4">Cancelar</button>
-              <button disabled={observacion.trim().length < 3 || reject.isPending} onClick={() => reject.mutate({ id: rejecting._id, observation: observacion.trim() })}
-                className="min-h-11 rounded-lg bg-red-600 px-4 font-bold text-white disabled:opacity-50">Confirmar rechazo</button>
-            </div>
-          </section>
-        </div>
-      )}
+      <ActionModal
+        open={Boolean(approving)}
+        title={approving ? `Aprobar solicitud de ${approving.codigo}` : "Aprobar solicitud"}
+        description={approving
+          ? `La orden avanzara a ${approving.solicitudCambio?.estadoDestino ?? "el siguiente estado"}.`
+          : ""}
+        confirmLabel="Confirmar aprobacion"
+        isLoading={approve.isPending}
+        onClose={() => setApproving(null)}
+        onConfirm={() => {
+          if (approving) approve.mutate(approving._id);
+        }}
+      >
+        {approve.isError && <p role="alert" className="mb-3 text-sm text-red-700">No se pudo aprobar la solicitud. Intenta nuevamente.</p>}
+        {approving?.solicitudCambio?.estadoDestino === "PROCESO" && approving.materialesHerramientas.some(
+          (item) => item.condicion === "FALTANTE_COMPRAR" && item.estadoCompra === "PENDIENTE_COMPRA"
+        ) && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+            Hay {approving.materialesHerramientas.filter(
+              (item) => item.condicion === "FALTANTE_COMPRAR" && item.estadoCompra === "PENDIENTE_COMPRA"
+            ).length} items pendientes de compra. La aprobacion puede continuar.
+          </p>
+        )}
+        {approving?.solicitudCambio?.estadoDestino === "TERMINADA" && (
+          (() => {
+            const incomplete = approving.checklist.filter((step) => !step.completado).length;
+            const missingAfterPhoto = !(approving.fotos ?? []).some((photo) => photo.categoria === "DESPUES");
+            if (incomplete === 0 && !missingAfterPhoto) return null;
+            return (
+              <p className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+                {incomplete > 0 && `${incomplete} paso(s) del checklist siguen incompletos.`}
+                {incomplete > 0 && missingAfterPhoto && " "}
+                {missingAfterPhoto && "No hay fotos de evidencia DESPUES."}
+                {" "}Esta advertencia no bloquea la aprobacion.
+              </p>
+            );
+          })()
+        )}
+      </ActionModal>
+
+      <ActionModal
+        open={Boolean(rejecting)}
+        title="Motivo del rechazo"
+        description={rejecting ? `Indica por que se rechaza la solicitud de ${rejecting.codigo}.` : ""}
+        confirmLabel="Confirmar rechazo"
+        destructive
+        canConfirm={observacion.trim().length >= 3}
+        isLoading={reject.isPending}
+        onClose={() => setRejecting(null)}
+        onConfirm={() => {
+          if (rejecting) reject.mutate({ id: rejecting._id, observation: observacion.trim() });
+        }}
+      >
+        <label className="grid gap-2 text-sm font-medium" htmlFor="approval-reject-observation">Observacion obligatoria
+          <textarea id="approval-reject-observation" required minLength={3} value={observacion}
+            onChange={(event) => setObservacion(event.target.value)}
+            className="min-h-28 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900" />
+        </label>
+        {reject.isError && <p role="alert" className="mt-3 text-sm text-red-700">Debes indicar una observacion valida.</p>}
+      </ActionModal>
     </div>
   );
 }

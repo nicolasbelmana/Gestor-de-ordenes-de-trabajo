@@ -8,6 +8,7 @@ import { app } from "../app.js";
 import { env } from "../config/env.js";
 import { User } from "../models/User.js";
 import { WorkOrder } from "../models/WorkOrder.js";
+import { Notification } from "../models/Notification.js";
 import { localStorageDirectory } from "../config/storage.js";
 
 const ids = {
@@ -233,6 +234,68 @@ describe("work orders integration", () => {
     expect(saved?.checklist).toHaveLength(1);
     expect(saved?.materialesHerramientas).toHaveLength(1);
     expect(saved?.materialesHerramientas[0]?.estadoCompra).toBe("PENDIENTE_COMPRA");
+    const assignmentNotifications = await Notification.find({ workOrder: saved?._id }).lean();
+    expect(assignmentNotifications.map((item) => item.destinatario.toString())).toEqual(
+      expect.arrayContaining([ids.supervisor.toString(), ids.technician.toString()])
+    );
+  });
+
+  it("lists and updates notifications only for the authenticated recipient", async () => {
+    const order = await WorkOrder.create({ ...orderBody(), codigo: "OT-2026-9040" });
+    const ownNotification = await Notification.create({
+      destinatario: ids.technician,
+      tipo: "ASIGNACION",
+      workOrder: order._id,
+      titulo: "Asignacion nueva",
+      mensaje: "Te asignaron la orden",
+      leida: false
+    });
+    const foreignNotification = await Notification.create({
+      destinatario: ids.otherTechnician,
+      tipo: "ASIGNACION",
+      workOrder: order._id,
+      titulo: "Otra asignacion",
+      mensaje: "Notificacion privada",
+      leida: false
+    });
+    const auth = `Bearer ${token(ids.technician, "TECNICO")}`;
+
+    const listResponse = await request(app).get("/api/notifications").set("Authorization", auth);
+    expect(listResponse.status).toBe(200);
+    expect(listResponse.body.unreadCount).toBe(1);
+    expect(listResponse.body.items).toEqual([
+      expect.objectContaining({
+        _id: ownNotification.id,
+        usuarioDestino: ids.technician.toString(),
+        tipo: "ASIGNACION",
+        workOrderId: order.id,
+        leida: false
+      })
+    ]);
+
+    const foreignReadResponse = await request(app)
+      .patch(`/api/notifications/${foreignNotification.id}/read`)
+      .set("Authorization", auth);
+    expect(foreignReadResponse.status).toBe(404);
+    expect((await Notification.findById(foreignNotification.id))?.leida).toBe(false);
+
+    const readResponse = await request(app)
+      .patch(`/api/notifications/${ownNotification.id}/read`)
+      .set("Authorization", auth);
+    expect(readResponse.status).toBe(200);
+    expect(readResponse.body.leida).toBe(true);
+
+    await Notification.create({
+      destinatario: ids.technician,
+      tipo: "SOLICITUD_ESTADO",
+      workOrder: order._id,
+      titulo: "Solicitud",
+      mensaje: "Nueva solicitud",
+      leida: false
+    });
+    const readAllResponse = await request(app).patch("/api/notifications/read-all").set("Authorization", auth);
+    expect(readAllResponse.status).toBe(204);
+    expect(await Notification.countDocuments({ destinatario: ids.technician, leida: false })).toBe(0);
   });
 
   it("allows only JEFE direct authorization and records its audit history", async () => {

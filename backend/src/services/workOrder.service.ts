@@ -59,7 +59,7 @@ export async function createWorkOrder(input: CreateWorkOrderInput, user: AuthUse
   }
 
   const code = await generateWorkOrderCode();
-  return WorkOrder.create({
+  const order = await WorkOrder.create({
     codigo: code,
     titulo: input.titulo,
     equipoSector: input.equipoSector,
@@ -73,6 +73,13 @@ export async function createWorkOrder(input: CreateWorkOrderInput, user: AuthUse
     materialesHerramientas: input.materialesHerramientas,
     tiemposEtapa: { preparacionInicio: new Date() }
   });
+  await notifyAssignees(
+    order._id,
+    [supervisorId, ...input.tecnicosAsignados].filter((id): id is string => Boolean(id)),
+    order.codigo,
+    order.titulo
+  );
+  return order;
 }
 
 export async function listWorkOrders(filters: WorkOrderListFilters, user: AuthUser): Promise<{ items: WorkOrderDocument[]; total: number }> {
@@ -132,6 +139,15 @@ export async function updateWorkOrder(id: string, input: UpdateWorkOrderInput, u
   }
 
   await validateAssignments(input.supervisorResponsable, input.tecnicosAsignados);
+  const previousAssignees = new Set([
+    ...(order.supervisorResponsable ? [order.supervisorResponsable.toString()] : []),
+    ...order.tecnicosAsignados.map((technician) => technician.toString())
+  ]);
+  const nextAssignees = [
+    ...(input.supervisorResponsable ? [input.supervisorResponsable] : []),
+    ...(input.tecnicosAsignados ?? order.tecnicosAsignados.map((technician) => technician.toString()))
+  ];
+  const newlyAssigned = nextAssignees.filter((assignee) => !previousAssignees.has(assignee));
 
   if (input.checklist) {
     const currentSteps = new Map(order.checklist.map((step) => [step._id.toString(), step]));
@@ -152,6 +168,9 @@ export async function updateWorkOrder(id: string, input: UpdateWorkOrderInput, u
   const { checklist, ...fields } = input;
   Object.assign(order, fields);
   await order.save();
+  if (newlyAssigned.length > 0) {
+    await notifyAssignees(order._id, newlyAssigned, order.codigo, order.titulo);
+  }
   return order;
 }
 
@@ -457,6 +476,26 @@ async function notifyChiefs(
       workOrder: workOrderId,
       titulo,
       mensaje,
+      leida: false
+    }))
+  );
+}
+
+async function notifyAssignees(
+  workOrderId: Types.ObjectId,
+  userIds: readonly string[],
+  code: string,
+  title: string
+): Promise<void> {
+  const recipients = [...new Set(userIds)];
+  if (recipients.length === 0) return;
+  await Notification.insertMany(
+    recipients.map((recipient) => ({
+      destinatario: new Types.ObjectId(recipient),
+      tipo: "ASIGNACION",
+      workOrder: workOrderId,
+      titulo: "Nueva asignacion de orden",
+      mensaje: `Se te asigno ${code}: ${title}`,
       leida: false
     }))
   );

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { Link, useParams } from "react-router-dom";
 import { Plus, X } from "lucide-react";
+import { ActionModal } from "../components/ui/ActionModal";
 import {
   approveWorkOrder,
   authorizeWorkOrderDirectly,
@@ -79,6 +80,9 @@ export function WorkOrderDetailPage(): JSX.Element {
   const [requestNote, setRequestNote] = useState("");
   const [rejectNote, setRejectNote] = useState("");
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
+  const [directAuthorizeOpen, setDirectAuthorizeOpen] = useState(false);
+  const [approveDialogOpen, setApproveDialogOpen] = useState(false);
+  const [requestDialogOpen, setRequestDialogOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editSector, setEditSector] = useState("");
@@ -186,6 +190,7 @@ export function WorkOrderDetailPage(): JSX.Element {
   const requestMutation = useMutation({
     mutationFn: () => requestStateChange(id ?? "", requestNote.trim() || undefined),
     onSuccess: async () => {
+      setRequestDialogOpen(false);
       setRequestNote("");
       await refreshOrder();
     },
@@ -193,12 +198,18 @@ export function WorkOrderDetailPage(): JSX.Element {
   });
   const approveMutation = useMutation({
     mutationFn: approveWorkOrder,
-    onSuccess: refreshOrder,
+    onSuccess: async () => {
+      setApproveDialogOpen(false);
+      await refreshOrder();
+    },
     onError: (error) => setActionError(errorText(error))
   });
   const directAuthorizeMutation = useMutation({
     mutationFn: authorizeWorkOrderDirectly,
-    onSuccess: refreshOrder,
+    onSuccess: async () => {
+      setDirectAuthorizeOpen(false);
+      await refreshOrder();
+    },
     onError: (error) => setActionError(errorText(error))
   });
   const rejectMutation = useMutation({
@@ -269,16 +280,7 @@ export function WorkOrderDetailPage(): JSX.Element {
   }
 
   function handleDirectAuthorization(): void {
-    if (!order) return;
-    const hasPendingPurchase = order.materialesHerramientas.some(
-      (item) => item.condicion === "FALTANTE_COMPRAR" && item.estadoCompra === "PENDIENTE_COMPRA"
-    );
-    const warning = hasPendingPurchase
-      ? "\n\nAdvertencia: hay materiales pendientes de compra. ¿Autorizar igualmente?"
-      : "\n\n¿Confirmas la autorización directa?";
-    if (window.confirm(`Avanzar a ${nextState(order.estado)}.${warning}`)) {
-      directAuthorizeMutation.mutate(order._id);
-    }
+    setDirectAuthorizeOpen(true);
   }
 
   function addChecklistStep(): void {
@@ -326,6 +328,13 @@ export function WorkOrderDetailPage(): JSX.Element {
   const technicians = (usersQuery.data ?? []).filter((option: UserOptionContract) => option.rol === "TECNICO");
   const beforePhotos = (order.fotos ?? []).filter((photo) => photo.categoria === "ANTES");
   const afterPhotos = (order.fotos ?? []).filter((photo) => photo.categoria === "DESPUES");
+  const pendingPurchaseCount = order.materialesHerramientas.filter(
+    (item) => item.condicion === "FALTANTE_COMPRAR" && item.estadoCompra === "PENDIENTE_COMPRA"
+  ).length;
+  const incompleteChecklistCount = order.checklist.filter((step) => !step.completado).length;
+  const missingFinalEvidence = afterPhotos.length === 0;
+  const isFinishing = nextState(order.estado) === "TERMINADA";
+  const completionNotice = isFinishing && (incompleteChecklistCount > 0 || missingFinalEvidence);
 
   return (
     <article className="print-shell space-y-4">
@@ -350,9 +359,9 @@ export function WorkOrderDetailPage(): JSX.Element {
           <h2 className="font-bold">Solicitud pendiente de aprobacion</h2>
           <p className="mt-1 text-sm">Pase solicitado a {order.solicitudCambio.estadoDestino}{order.solicitudCambio.notaSolicitante ? `: ${order.solicitudCambio.notaSolicitante}` : ""}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button onClick={() => approveMutation.mutate(order._id)} disabled={approveMutation.isPending}
+            <button onClick={() => setApproveDialogOpen(true)} disabled={approveMutation.isPending}
               className="min-h-11 rounded-lg bg-emerald-700 px-4 font-bold text-white disabled:opacity-60">
-              {approveMutation.isPending ? "Aprobando..." : "Aprobar"}
+              Aprobar
             </button>
             <button onClick={() => { setRejectNote(""); setRejectDialogOpen(true); }}
               className="min-h-11 rounded-lg bg-red-700 px-4 font-bold text-white">Rechazar</button>
@@ -374,12 +383,10 @@ export function WorkOrderDetailPage(): JSX.Element {
 
       {canRequest && (
         <section className="rounded-xl bg-amber-50 p-4 no-print">
-          <label className="grid gap-2 text-sm">Nota opcional para el JEFE
-            <textarea value={requestNote} onChange={(event) => setRequestNote(event.target.value)} rows={2} className="rounded-lg border bg-white px-3 py-2" />
-          </label>
-          <button onClick={() => requestMutation.mutate()} disabled={requestMutation.isPending}
+          <p className="text-sm">Solicita al JEFE el pase a <strong>{nextState(order.estado)}</strong>.</p>
+          <button onClick={() => setRequestDialogOpen(true)} disabled={requestMutation.isPending}
             className="mt-3 min-h-11 rounded-lg bg-amber-400 px-4 font-bold disabled:opacity-60">
-            {requestMutation.isPending ? "Enviando..." : `Solicitar pase a ${nextState(order.estado)}`}
+            Solicitar pase a {nextState(order.estado)}
           </button>
         </section>
       )}
@@ -588,23 +595,98 @@ export function WorkOrderDetailPage(): JSX.Element {
         </div>
       )}
 
-      {rejectDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-3 sm:items-center" role="dialog" aria-modal="true">
-          <section className="w-full max-w-md rounded-xl bg-white p-5">
-            <h2 className="font-bold">Motivo del rechazo</h2>
-            <label className="mt-3 block text-sm">Observacion obligatoria
-              <textarea required minLength={3} value={rejectNote} onChange={(event) => setRejectNote(event.target.value)} className="mt-2 min-h-28 w-full rounded-lg border px-3 py-2" />
-            </label>
-            {rejectMutation.isError && <p role="alert" className="mt-3 text-sm text-red-700">{errorText(rejectMutation.error)}</p>}
-            <div className="mt-4 flex justify-end gap-2">
-              <button onClick={() => setRejectDialogOpen(false)} className="min-h-11 rounded-lg border px-4">Cancelar</button>
-              <button disabled={rejectNote.trim().length < 3 || rejectMutation.isPending}
-                onClick={() => rejectMutation.mutate({ orderId: order._id, observation: rejectNote.trim() })}
-                className="min-h-11 rounded-lg bg-red-700 px-4 font-bold text-white disabled:opacity-50">Confirmar rechazo</button>
-            </div>
-          </section>
-        </div>
-      )}
+      <ActionModal
+        open={rejectDialogOpen}
+        title="Motivo del rechazo"
+        description={`Indica por que se rechaza la solicitud de ${order.codigo}.`}
+        confirmLabel="Confirmar rechazo"
+        destructive
+        canConfirm={rejectNote.trim().length >= 3}
+        isLoading={rejectMutation.isPending}
+        onClose={() => setRejectDialogOpen(false)}
+        onConfirm={() => rejectMutation.mutate({ orderId: order._id, observation: rejectNote.trim() })}
+      >
+        <label className="grid gap-2 text-sm font-medium" htmlFor="reject-observation">Observacion obligatoria
+          <textarea id="reject-observation" required minLength={3} value={rejectNote}
+            onChange={(event) => setRejectNote(event.target.value)}
+            className="min-h-28 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900" />
+        </label>
+        {rejectMutation.isError && <p role="alert" className="mt-3 text-sm text-red-700">{errorText(rejectMutation.error)}</p>}
+      </ActionModal>
+
+      <ActionModal
+        open={directAuthorizeOpen}
+        title={`Autorizar pase de ${order.codigo}`}
+        description={`Se avanzara de ${order.estado} a ${nextState(order.estado)}.`}
+        confirmLabel={`Autorizar ${nextState(order.estado)}`}
+        isLoading={directAuthorizeMutation.isPending}
+        onClose={() => setDirectAuthorizeOpen(false)}
+        onConfirm={() => directAuthorizeMutation.mutate(order._id)}
+      >
+        {directAuthorizeMutation.isError && <p role="alert" className="mb-3 text-sm text-red-700">{errorText(directAuthorizeMutation.error)}</p>}
+        {nextState(order.estado) === "PROCESO" && pendingPurchaseCount > 0 && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+            Hay {pendingPurchaseCount} {pendingPurchaseCount === 1 ? "item pendiente" : "items pendientes"} de compra. Puedes autorizar el avance igualmente.
+          </p>
+        )}
+        {completionNotice && (
+          <p className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+            {incompleteChecklistCount > 0 && `${incompleteChecklistCount} paso(s) del checklist siguen incompletos.`}
+            {incompleteChecklistCount > 0 && missingFinalEvidence && " "}
+            {missingFinalEvidence && "No hay fotos de evidencia DESPUES."}
+            {" "}Esta advertencia no bloquea la autorizacion.
+          </p>
+        )}
+      </ActionModal>
+
+      <ActionModal
+        open={approveDialogOpen}
+        title={`Aprobar solicitud de ${order.codigo}`}
+        description={`La orden avanzara de ${order.estado} a ${order.solicitudCambio?.estadoDestino ?? nextState(order.estado)}.`}
+        confirmLabel={`Aprobar ${order.solicitudCambio?.estadoDestino ?? nextState(order.estado)}`}
+        isLoading={approveMutation.isPending}
+        onClose={() => setApproveDialogOpen(false)}
+        onConfirm={() => approveMutation.mutate(order._id)}
+      >
+        {approveMutation.isError && <p role="alert" className="mb-3 text-sm text-red-700">{errorText(approveMutation.error)}</p>}
+        {order.solicitudCambio?.estadoDestino === "PROCESO" && pendingPurchaseCount > 0 && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+            Hay {pendingPurchaseCount} {pendingPurchaseCount === 1 ? "item pendiente" : "items pendientes"} de compra. La aprobacion puede continuar.
+          </p>
+        )}
+        {order.solicitudCambio?.estadoDestino === "TERMINADA" && completionNotice && (
+          <p className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+            {incompleteChecklistCount > 0 && `${incompleteChecklistCount} paso(s) del checklist siguen incompletos.`}
+            {incompleteChecklistCount > 0 && missingFinalEvidence && " "}
+            {missingFinalEvidence && "No hay fotos de evidencia DESPUES."}
+            {" "}Esta advertencia no bloquea la aprobacion.
+          </p>
+        )}
+      </ActionModal>
+
+      <ActionModal
+        open={requestDialogOpen}
+        title={`Solicitar pase de ${order.codigo}`}
+        description={`Se solicitara al JEFE avanzar de ${order.estado} a ${nextState(order.estado)}.`}
+        confirmLabel="Enviar solicitud"
+        isLoading={requestMutation.isPending}
+        onClose={() => setRequestDialogOpen(false)}
+        onConfirm={() => requestMutation.mutate()}
+      >
+        <label className="grid gap-2 text-sm font-medium" htmlFor="state-request-note">Nota opcional para el JEFE
+          <textarea id="state-request-note" value={requestNote} onChange={(event) => setRequestNote(event.target.value)}
+            rows={3} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900" />
+        </label>
+        {completionNotice && (
+          <p className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+            {incompleteChecklistCount > 0 && `${incompleteChecklistCount} paso(s) del checklist siguen incompletos.`}
+            {incompleteChecklistCount > 0 && missingFinalEvidence && " "}
+            {missingFinalEvidence && "No hay fotos de evidencia DESPUES."}
+            {" "}El JEFE recibira la solicitud y podra resolverla.
+          </p>
+        )}
+        {requestMutation.isError && <p role="alert" className="mt-3 text-sm text-red-700">{errorText(requestMutation.error)}</p>}
+      </ActionModal>
 
       {expandedPhoto && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-3" role="dialog" aria-modal="true" onClick={() => setExpandedPhoto(null)}>

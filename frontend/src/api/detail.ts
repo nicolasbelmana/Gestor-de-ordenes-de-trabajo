@@ -43,10 +43,12 @@ export async function getPhotoBlob(workOrderId: string, photoId: string): Promis
 
 export interface NotificationContract {
   _id: string;
+  usuarioDestino: string;
   tipo: string;
   titulo: string;
   mensaje: string;
   leida: boolean;
+  workOrderId?: string;
   createdAt: string;
 }
 
@@ -57,4 +59,8 @@ export async function listNotifications(): Promise<{ items: NotificationContract
 
 export async function markNotificationRead(id: string): Promise<void> {
   await api.patch(`/notifications/${id}/read`);
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  await api.patch("/notifications/read-all");
 }

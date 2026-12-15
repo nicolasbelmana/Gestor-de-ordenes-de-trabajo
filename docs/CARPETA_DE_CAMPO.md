@@ -1,7 +1,7 @@
 # Carpeta de Campo
 
 **Corte:** 2026-12-14
-**Alcance de esta actualización:** controles de acceso a fotos, flujo móvil/LAN y regresiones recientes.
+**Alcance de esta actualización:** controles de acceso a fotos, notificaciones, diálogos accesibles y flujo móvil/LAN.
 
 ## Mapa de archivos afectados
 
@@ -15,6 +15,9 @@
 | `backend/src/models/WorkOrder.ts` | Subdocumentos de fotos; `storageKey` es opcional para admitir registros anteriores. |
 | `frontend/src/api/detail.ts` | Llamadas autenticadas de colaboración y descarga de fotos como `Blob`. |
 | `frontend/src/pages/WorkOrderDetailPage.tsx` | Galería; crea URLs temporales de `Blob` y las revoca al limpiar o cambiar de orden. |
+| `frontend/src/components/ui/ActionModal.tsx` | Modal reutilizable de confirmación, tema claro, cierre seguro y estado de carga. |
+| `frontend/src/components/layout/NotificationBell.tsx` | Campana, panel móvil/escritorio, navegación a OT y marcado optimista de lectura. |
+| `backend/src/controllers/notification.controller.ts` | Lista limitada al usuario, DTO público estable y acciones de lectura. |
 | `backend/src/tests/workOrders.integration.test.ts` | Cobertura de autorización y rechazo del acceso estático público a imágenes. |
 
 ## Matriz RBAC: lectura de fotos de una OT
@@ -28,6 +31,14 @@ Todas las solicitudes requieren JWT Bearer válido. La autorización del recurso
 | `TECNICO` | OT creada por él o donde está asignado | Solo puede leer fotos si creó la OT o está asignado |
 
 La ruta antigua `/uploads/...` no se monta como contenido estático y debe responder `404`. Subir fotos sigue disponible en `POST /api/work-orders/:id/photos`; el servicio también verifica el acceso a la OT.
+
+## Notificaciones y modales
+
+- `GET /api/notifications` requiere JWT, devuelve hasta 30 registros más recientes del `req.user` y `unreadCount`. Cada item expone `_id`, `usuarioDestino`, `tipo`, `titulo`, `mensaje`, `leida`, `createdAt` y `workOrderId` opcional.
+- `PATCH /api/notifications/:id/read` valida el ObjectId y actualiza con filtro combinado `_id + destinatario`; un ID de otro usuario retorna `404`. `PATCH /api/notifications/read-all` actualiza solo las no leídas del usuario autenticado.
+- Los eventos incluyen asignaciones nuevas, reporte de técnico, solicitud de estado, aprobación y rechazo. La campana refresca periódicamente y al abrir; las lecturas se reflejan optimistamente y se revierten ante error.
+- `/frontend` no usa `window.alert`, `window.confirm` ni `window.prompt`; confirmaciones y motivos usan `ActionModal` accesible en tema blanco. `window.print()` queda permitido para impresión.
+- Las autorizaciones muestran advertencia de compras pendientes y, para el pase a `TERMINADA`, información no bloqueante si hay checklist incompleto o falta evidencia `DESPUES`.
 
 ## Modelo y contrato de fotos
 
@@ -54,7 +65,7 @@ npm test -w backend
 npm run build
 ```
 
-Resultado: typecheck backend/frontend correcto, build correcto y **14/14 tests backend aprobados** (5 críticos y 9 de integración). La prueba de fotos verifica `401` sin token, `403` para un técnico no asignado, `200` para el técnico asignado, `private, no-store` y `404` para la ruta estática anterior.
+Resultado: typecheck backend/frontend correcto, build correcto y **15 tests backend aprobados** (5 críticos y 10 de integración). Las pruebas de notificaciones cubren destinatario filtrado, prohibición de modificar el registro de otro usuario, lectura individual/masiva y avisos a nuevas asignaciones.
 
 ## Bitácora de Incidentes / Cambios
 
@@ -64,3 +75,4 @@ Resultado: typecheck backend/frontend correcto, build correcto y **14/14 tests b
 | 2026-12-14 | El acceso desde celular fallaba al enlazar Vite/backend a loopback y usar una URL API fija local. | `frontend/vite.config.ts`, `frontend/src/api/client.ts`, `backend/src/server.ts`, `backend/src/app.ts`, `frontend/src/main.tsx` | Host `0.0.0.0`, proxy de desarrollo, CORS LAN y guarda de contexto seguro para PWA. Mantener API relativa en desarrollo y no asumir que `localhost` del teléfono es la máquina de desarrollo. |
 | 2026-12-14 | La lista podía fallar al asignar `req.query` de Express 5, que es de solo lectura; también se normalizaron filtros vacíos. | `backend/src/middlewares/validate.middleware.ts`, esquemas Zod y página de órdenes | La validación instala el resultado parseado de forma compatible con Express 5 y los filtros vacíos no se tratan como valores. No reasignar `req.query` directamente. |
 | 2026-12-14 | Diferencias entre `ObjectId` y referencias pobladas podían denegar detalle al Supervisor; los filtros también ocultaban OT creadas por JEFE. | `backend/src/services/workOrder.service.ts`, `backend/src/utils/extractUserId.ts` | JEFE/SUPERVISOR ven todas las OT; TECNICO ve las creadas por él o asignadas. Comparar IDs mediante normalización y conservar pruebas de visibilidad por rol. |
+| 2026-12-14 | La campana solo mostraba contador y las autorizaciones usaban confirmación nativa; faltaba navegación y el marcado leído debía mantener aislamiento por usuario. | `frontend/src/components/layout/NotificationBell.tsx`, `frontend/src/components/ui/ActionModal.tsx`, `frontend/src/pages/WorkOrderDetailPage.tsx`, `frontend/src/pages/ApprovalsPage.tsx`, `backend/src/controllers/notification.controller.ts`, `backend/src/services/workOrder.service.ts` | Panel accesible con estados loading/error/empty, marcado optimista y navegación a OT; DTO normalizado, nuevas asignaciones notificadas y acciones siempre filtradas por destinatario. No reintroducir diálogos nativos ni mutaciones sin filtro de usuario. |

@@ -12,7 +12,7 @@ const notificationSchema = new Schema(
   {
     destinatario: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     tipo: { type: String, enum: notificationTypes, required: true },
-    workOrder: { type: Schema.Types.ObjectId, ref: "WorkOrder", required: true },
+    workOrder: { type: Schema.Types.ObjectId, ref: "WorkOrder" },
     titulo: { type: String, required: true, trim: true },
     mensaje: { type: String, required: true, trim: true },
     leida: { type: Boolean, default: false }

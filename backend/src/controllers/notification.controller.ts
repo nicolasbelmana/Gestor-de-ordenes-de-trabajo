@@ -9,18 +9,24 @@ function requireRequestUser(request: Request): { id: string } {
 
 export async function listNotificationsController(request: Request, response: Response): Promise<void> {
   const user = requireRequestUser(request);
-  const unreadOnly = request.query.unreadOnly === "true";
-  const filter = unreadOnly
-    ? { destinatario: user.id, leida: false }
-    : { destinatario: user.id };
-
-  const items = await Notification.find(filter)
-    .populate("workOrder", "codigo titulo estado")
+  const items = await Notification.find({ destinatario: user.id })
     .sort({ createdAt: -1 })
-    .limit(100)
+    .limit(30)
     .lean();
   const unreadCount = await Notification.countDocuments({ destinatario: user.id, leida: false });
-  response.json({ items, unreadCount });
+  response.json({
+    items: items.map((item) => ({
+      _id: item._id.toString(),
+      usuarioDestino: item.destinatario.toString(),
+      tipo: item.tipo,
+      titulo: item.titulo,
+      mensaje: item.mensaje,
+      leida: item.leida,
+      ...(item.workOrder ? { workOrderId: item.workOrder.toString() } : {}),
+      createdAt: item.createdAt.toISOString()
+    })),
+    unreadCount
+  });
 }
 
 export async function markNotificationReadController(request: Request, response: Response): Promise<void> {
@@ -32,7 +38,16 @@ export async function markNotificationReadController(request: Request, response:
     { new: true }
   ).lean();
   if (!notification) throw new ApiError(404, "Notificacion no encontrada");
-  response.json(notification);
+  response.json({
+    _id: notification._id.toString(),
+    usuarioDestino: notification.destinatario.toString(),
+    tipo: notification.tipo,
+    titulo: notification.titulo,
+    mensaje: notification.mensaje,
+    leida: notification.leida,
+    ...(notification.workOrder ? { workOrderId: notification.workOrder.toString() } : {}),
+    createdAt: notification.createdAt.toISOString()
+  });
 }
 
 export async function markAllNotificationsReadController(request: Request, response: Response): Promise<void> {
