@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { inventoryItemSchema, checklistItemSchema } from "./workOrder.schema.js";
 import { objectIdSchema } from "./common.schema.js";
+import { withWorkOrderSchedule } from "./workOrderSchedule.schema.js";
+import { calendarDateQuerySchema } from "./workOrderSchedule.schema.js";
 
-export const updateWorkOrderSchema = z.object({
+export const updateWorkOrderSchema = withWorkOrderSchedule({
   titulo: z.string().trim().min(1).max(200).optional(),
   equipoSector: z.string().trim().min(1).max(160).optional(),
   prioridad: z.enum(["BAJA", "MEDIA", "ALTA", "URGENTE"]).optional(),
@@ -14,7 +16,7 @@ export const updateWorkOrderSchema = z.object({
   tecnicosAsignados: z.array(objectIdSchema).max(100).optional(),
   checklist: z.array(checklistItemSchema.extend({ _id: objectIdSchema.optional() })).max(500).optional(),
   materialesHerramientas: z.array(inventoryItemSchema).max(500).optional()
-}).strict();
+}, true);
 
 export const workOrderListSchema = z.object({
   page: z.coerce.number().int().positive().default(1),
@@ -42,7 +44,24 @@ export const workOrderListSchema = z.object({
   busqueda: z.preprocess(
     (value) => typeof value === "string" && value.trim() === "" ? undefined : value,
     z.string().trim().max(200).optional()
-  )
+  ),
+  fechaDesde: calendarDateQuerySchema.optional(),
+  fechaHasta: calendarDateQuerySchema.optional()
+}).superRefine((value, context) => {
+  if (Boolean(value.fechaDesde) !== Boolean(value.fechaHasta)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [value.fechaDesde ? "fechaHasta" : "fechaDesde"],
+      message: "El rango requiere fechaDesde y fechaHasta"
+    });
+  }
+  if (value.fechaDesde && value.fechaHasta && value.fechaHasta < value.fechaDesde) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["fechaHasta"],
+      message: "fechaHasta no puede ser anterior a fechaDesde"
+    });
+  }
 });
 
 export const stateRequestSchema = z.object({

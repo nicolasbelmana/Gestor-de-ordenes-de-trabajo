@@ -4,6 +4,8 @@ import axios from "axios";
 import { Link, useParams } from "react-router-dom";
 import { Plus, X } from "lucide-react";
 import { ActionModal } from "../components/ui/ActionModal";
+import { CalendarSyncStatus } from "../components/ui/CalendarSyncStatus";
+import { WorkOrderScheduleFields, emptyWorkOrderSchedule, scheduleDraftError, type WorkOrderScheduleDraft } from "../components/ui/WorkOrderScheduleFields";
 import {
   approveWorkOrder,
   authorizeWorkOrderDirectly,
@@ -22,6 +24,7 @@ import type {
   WorkOrderState
 } from "../types/contracts";
 import { compressImage } from "../utils/photoCompression";
+import { calculateInclusiveDuration, formatScheduleDate, toDateInputValue } from "../utils/workOrderSchedule";
 
 interface ChecklistDraft {
   _id?: string;
@@ -90,6 +93,7 @@ export function WorkOrderDetailPage(): JSX.Element {
   const [editDescription, setEditDescription] = useState("");
   const [editSupervisor, setEditSupervisor] = useState("");
   const [editTechnicians, setEditTechnicians] = useState<string[]>([]);
+  const [editSchedule, setEditSchedule] = useState<WorkOrderScheduleDraft>(emptyWorkOrderSchedule);
   const [checklist, setChecklist] = useState<ChecklistDraft[]>([]);
   const [materials, setMaterials] = useState<InventoryItemContract[]>([]);
   const [category, setCategory] = useState<"ANTES" | "DESPUES">("ANTES");
@@ -155,6 +159,17 @@ export function WorkOrderDetailPage(): JSX.Element {
     setEditDescription(order.descripcion);
     setEditSupervisor(referenceId(order.supervisorResponsable) ?? "");
     setEditTechnicians(order.tecnicosAsignados.map((technician) => referenceId(technician) ?? "").filter(Boolean));
+    setEditSchedule(order.fechaProgramadaInicio && order.fechaProgramadaFin
+      ? {
+          enabled: true,
+          fechaProgramadaInicio: toDateInputValue(order.fechaProgramadaInicio),
+          fechaProgramadaFin: toDateInputValue(order.fechaProgramadaFin),
+          duracionDias: String(order.duracionDias ?? calculateInclusiveDuration(
+            toDateInputValue(order.fechaProgramadaInicio),
+            toDateInputValue(order.fechaProgramadaFin)
+          ) ?? 1)
+        }
+      : emptyWorkOrderSchedule);
     setChecklist(order.checklist.map((step) => ({
       ...(step._id ? { _id: step._id } : {}),
       orden: step.orden,
@@ -178,7 +193,16 @@ export function WorkOrderDetailPage(): JSX.Element {
       prioridad: editPriority,
       descripcion: editDescription,
       ...(editSupervisor ? { supervisorResponsable: editSupervisor } : { supervisorResponsable: null }),
-      tecnicosAsignados: editTechnicians
+      tecnicosAsignados: editTechnicians,
+      ...(editSchedule.enabled ? {
+        fechaProgramadaInicio: editSchedule.fechaProgramadaInicio,
+        fechaProgramadaFin: editSchedule.fechaProgramadaFin,
+        duracionDias: Number(editSchedule.duracionDias)
+      } : {
+        fechaProgramadaInicio: null,
+        fechaProgramadaFin: null,
+        duracionDias: null
+      })
     }),
     onSuccess: async () => {
       setEditOpen(false);
@@ -277,6 +301,15 @@ export function WorkOrderDetailPage(): JSX.Element {
   function startEditing(): void {
     setActionError("");
     setEditOpen(true);
+  }
+
+  function saveEdit(): void {
+    const invalidSchedule = scheduleDraftError(editSchedule);
+    if (invalidSchedule) {
+      setActionError(invalidSchedule);
+      return;
+    }
+    editMutation.mutate();
   }
 
   function handleDirectAuthorization(): void {
@@ -398,6 +431,16 @@ export function WorkOrderDetailPage(): JSX.Element {
       <section className="rounded-xl bg-white p-5">
         <h2 className="font-bold">Descripcion tecnica</h2>
         <p className="mt-2 whitespace-pre-wrap text-slate-700">{order.descripcion}</p>
+      </section>
+
+      <section className="grid gap-2 rounded-xl bg-white p-5">
+        <h2 className="font-bold">Programación</h2>
+        {order.fechaProgramadaInicio && order.fechaProgramadaFin ? (
+          <p className="text-sm text-slate-700">
+            Inicio: {formatScheduleDate(order.fechaProgramadaInicio)} · Fin inclusive: {formatScheduleDate(order.fechaProgramadaFin)} · {order.duracionDias ?? 1} {order.duracionDias === 1 ? "día" : "días"}
+          </p>
+        ) : <p className="text-sm text-slate-600">Sin fecha programada.</p>}
+        <CalendarSyncStatus status={order.googleCalendarSyncEstado} error={order.googleCalendarError} />
       </section>
 
       <section className="rounded-xl bg-white p-5">
@@ -560,6 +603,7 @@ export function WorkOrderDetailPage(): JSX.Element {
                   </select>
                 </label>
                 <label className="grid gap-1 text-sm">Descripcion<textarea rows={4} value={editDescription} onChange={(event) => setEditDescription(event.target.value)} className="rounded border px-3 py-2" /></label>
+                <WorkOrderScheduleFields value={editSchedule} onChange={setEditSchedule} />
                 <label className="grid gap-1 text-sm">Supervisor responsable
                   <select value={editSupervisor} onChange={(event) => setEditSupervisor(event.target.value)}
                     className="min-h-11 rounded border px-3">
@@ -585,7 +629,7 @@ export function WorkOrderDetailPage(): JSX.Element {
                 {actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}
                 <div className="flex justify-end gap-2">
                   <button onClick={() => setEditOpen(false)} className="min-h-11 rounded-lg border px-4">Cancelar</button>
-                  <button onClick={() => editMutation.mutate()} disabled={editMutation.isPending} className="min-h-11 rounded-lg bg-amber-400 px-4 font-bold">
+                  <button onClick={saveEdit} disabled={editMutation.isPending} className="min-h-11 rounded-lg bg-amber-400 px-4 font-bold">
                     {editMutation.isPending ? "Guardando..." : "Guardar cambios"}
                   </button>
                 </div>

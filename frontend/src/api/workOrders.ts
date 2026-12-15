@@ -11,6 +11,24 @@ export async function listWorkOrders(params: Record<string, string | number | bo
   return response.data;
 }
 
+export async function listCalendarWorkOrders(
+  params: Record<string, string | number | boolean>
+): Promise<{ items: WorkOrderContract[]; total: number }> {
+  const firstPage = await listWorkOrders({ ...params, page: 1, limit: 100 });
+  const pageCount = Math.ceil(firstPage.total / 100);
+  if (pageCount <= 1) return firstPage;
+
+  const remainingPages = await Promise.all(
+    Array.from({ length: pageCount - 1 }, (_unused, index) =>
+      listWorkOrders({ ...params, page: index + 2, limit: 100 })
+    )
+  );
+  return {
+    items: [...firstPage.items, ...remainingPages.flatMap((page) => page.items)],
+    total: firstPage.total
+  };
+}
+
 export async function getWorkOrder(id: string): Promise<WorkOrderContract> {
   const response = await api.get<WorkOrderContract>(`/work-orders/${id}`);
   return response.data;

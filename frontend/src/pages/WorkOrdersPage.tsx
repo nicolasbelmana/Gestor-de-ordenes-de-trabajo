@@ -6,6 +6,8 @@ import axios from "axios";
 import { listWorkOrders } from "../api/workOrders";
 import { useAuth } from "../context/AuthContext";
 import type { WorkOrderContract, WorkOrderState } from "../types/contracts";
+import { CalendarSyncStatus } from "../components/ui/CalendarSyncStatus";
+import { formatScheduleDate } from "../utils/workOrderSchedule";
 
 const columns: Array<{ state: WorkOrderState; label: string }> = [
   { state: "PREPARACION", label: "Preparacion" },
@@ -134,6 +136,12 @@ export function WorkOrdersPage(): JSX.Element {
                       <p className="mt-2 font-semibold">{order.titulo}</p>
                       <p className="mt-1 text-sm text-slate-500">{order.equipoSector}</p>
                       <p className="mt-3 text-sm font-medium">Tiempo: {elapsed(order)}</p>
+                      {order.fechaProgramadaInicio && order.fechaProgramadaFin && (
+                        <p className="mt-2 text-sm text-slate-700">
+                          Programada: {formatScheduleDate(order.fechaProgramadaInicio)} – {formatScheduleDate(order.fechaProgramadaFin)} ({order.duracionDias ?? 1} {order.duracionDias === 1 ? "día" : "días"})
+                        </p>
+                      )}
+                      <CalendarSyncStatus status={order.googleCalendarSyncEstado} error={order.googleCalendarError} />
                       {order.solicitudCambio?.activa && <span className="mt-3 inline-block rounded bg-amber-100 px-2 py-1 text-xs font-bold text-amber-900">Pendiente de aprobacion</span>}
                     </Link>
                   ))}
@@ -146,11 +154,16 @@ export function WorkOrdersPage(): JSX.Element {
       ) : (
         <div className="overflow-x-auto rounded-xl bg-white">
           <table className="min-w-full text-left">
-            <thead className="border-b text-sm text-slate-500"><tr><th className="p-3">Codigo</th><th className="p-3">Titulo</th><th className="p-3">Estado</th><th className="p-3">Prioridad</th><th className="p-3">Tiempo</th></tr></thead>
+            <thead className="border-b text-sm text-slate-500"><tr><th className="p-3">Codigo</th><th className="p-3">Titulo</th><th className="p-3">Estado</th><th className="p-3">Prioridad</th><th className="p-3">Programación</th><th className="p-3">Sincronización</th><th className="p-3">Tiempo</th></tr></thead>
             <tbody>{items.map((order) => (
               <tr key={order._id} className="border-b last:border-0">
-                <td className="p-3 font-bold">{order.codigo}</td><td className="p-3">{order.titulo}</td><td className="p-3">{order.estado}</td>
-                <td className="p-3">{order.prioridad}</td><td className="p-3">{elapsed(order)}</td>
+                <td className="p-3 font-bold"><Link to={`/orders/${order._id}`} className="underline">{order.codigo}</Link></td><td className="p-3">{order.titulo}</td><td className="p-3">{order.estado}</td>
+                <td className="p-3">{order.prioridad}</td>
+                <td className="p-3">{order.fechaProgramadaInicio && order.fechaProgramadaFin
+                  ? `${formatScheduleDate(order.fechaProgramadaInicio)} – ${formatScheduleDate(order.fechaProgramadaFin)}`
+                  : "Sin programar"}</td>
+                <td className="p-3"><CalendarSyncStatus status={order.googleCalendarSyncEstado} error={order.googleCalendarError} /></td>
+                <td className="p-3">{elapsed(order)}</td>
               </tr>
             ))}</tbody>
           </table>

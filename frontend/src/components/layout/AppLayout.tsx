@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { ClipboardCheck, ClipboardList, LogOut } from "lucide-react";
+import { CalendarDays, ClipboardCheck, ClipboardList, LogOut } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { NotificationBell } from "./NotificationBell";
 
@@ -25,6 +25,9 @@ export function AppLayout(): JSX.Element {
       <nav className="flex gap-2 overflow-x-auto border-b bg-white px-3 py-2" aria-label="Navegacion principal">
         <NavLink to="/orders" className={({ isActive }) => `flex min-h-11 items-center gap-2 rounded-lg px-4 ${isActive ? "bg-slate-900 text-white" : "bg-slate-100"}`}>
           <ClipboardList size={18} /> Ordenes
+        </NavLink>
+        <NavLink to="/calendar" className={({ isActive }) => `flex min-h-11 items-center gap-2 rounded-lg px-4 ${isActive ? "bg-slate-900 text-white" : "bg-slate-100"}`}>
+          <CalendarDays size={18} /> Calendario
         </NavLink>
         {user?.rol === "JEFE" && (
           <NavLink to="/approvals" className={({ isActive }) => `flex min-h-11 items-center gap-2 rounded-lg px-4 ${isActive ? "bg-slate-900 text-white" : "bg-slate-100"}`}>

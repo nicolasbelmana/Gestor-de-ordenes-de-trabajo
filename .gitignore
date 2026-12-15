@@ -39,6 +39,8 @@ coverage/
 !**/uploads/.gitkeep
 storage/
 **/storage/
+!backend/src/services/storage/
+!backend/src/services/storage/*.ts
 
 # Temporary databases and test output
 .mongodb-memory-server/

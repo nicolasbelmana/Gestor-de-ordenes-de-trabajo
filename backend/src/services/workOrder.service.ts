@@ -8,6 +8,7 @@ import { User } from "../models/User.js";
 import { ApiError } from "../utils/ApiError.js";
 import { generateWorkOrderCode } from "./counter.service.js";
 import { extractUserId } from "../utils/extractUserId.js";
+import { calendarService } from "./calendarService.js";
 
 interface AuthUser {
   id: string;
@@ -23,9 +24,19 @@ export interface WorkOrderListFilters {
   tecnico?: string;
   pendientesAprobacion?: "true" | "false";
   busqueda?: string;
+  fechaDesde?: Date;
+  fechaHasta?: Date;
 }
 
 export async function createWorkOrder(input: CreateWorkOrderInput, user: AuthUser): Promise<WorkOrderDocument> {
+  if (user.rol === "TECNICO" && (
+    input.fechaProgramadaInicio instanceof Date
+    || input.fechaProgramadaFin instanceof Date
+    || typeof input.duracionDias === "number"
+  )) {
+    throw new ApiError(403, "Los tecnicos no pueden programar una orden");
+  }
+
   const supervisorId = user.rol === "SUPERVISOR"
     ? input.supervisorResponsable ?? user.id
     : input.supervisorResponsable;
@@ -71,8 +82,12 @@ export async function createWorkOrder(input: CreateWorkOrderInput, user: AuthUse
     tecnicosAsignados: input.tecnicosAsignados.map((id) => new Types.ObjectId(id)),
     checklist: input.checklist,
     materialesHerramientas: input.materialesHerramientas,
+    ...(input.fechaProgramadaInicio instanceof Date ? { fechaProgramadaInicio: input.fechaProgramadaInicio } : {}),
+    ...(input.fechaProgramadaFin instanceof Date ? { fechaProgramadaFin: input.fechaProgramadaFin } : {}),
+    ...(typeof input.duracionDias === "number" ? { duracionDias: input.duracionDias } : {}),
     tiemposEtapa: { preparacionInicio: new Date() }
   });
+  await synchronizeCalendar(order);
   await notifyAssignees(
     order._id,
     [supervisorId, ...input.tecnicosAsignados].filter((id): id is string => Boolean(id)),
@@ -104,6 +119,15 @@ export async function listWorkOrders(filters: WorkOrderListFilters, user: AuthUs
     filter.$and = [
       filter.$and ?? {},
       { $or: [{ codigo: search }, { titulo: search }] }
+    ];
+  }
+  if (filters.fechaDesde && filters.fechaHasta) {
+    filter.$and = [
+      ...(filter.$and ?? []),
+      {
+        fechaProgramadaInicio: { $lte: filters.fechaHasta },
+        fechaProgramadaFin: { $gte: filters.fechaDesde }
+      }
     ];
   }
 
@@ -165,13 +189,70 @@ export async function updateWorkOrder(id: string, input: UpdateWorkOrderInput, u
         : { orden: step.orden, instruccion: step.instruccion, completado: false };
     }));
   }
-  const { checklist, ...fields } = input;
+  const {
+    checklist,
+    fechaProgramadaInicio,
+    fechaProgramadaFin,
+    duracionDias,
+    ...fields
+  } = input;
   Object.assign(order, fields);
+  const scheduleUpdated = Object.hasOwn(input, "fechaProgramadaInicio")
+    || Object.hasOwn(input, "fechaProgramadaFin")
+    || Object.hasOwn(input, "duracionDias");
+  if (scheduleUpdated) {
+    const clearSchedule = fechaProgramadaInicio === null && fechaProgramadaFin === null;
+    order.set({
+      fechaProgramadaInicio: clearSchedule ? undefined : fechaProgramadaInicio,
+      fechaProgramadaFin: clearSchedule ? undefined : fechaProgramadaFin,
+      duracionDias: clearSchedule ? undefined : duracionDias
+    });
+  }
   await order.save();
+  await synchronizeCalendar(order);
   if (newlyAssigned.length > 0) {
     await notifyAssignees(order._id, newlyAssigned, order.codigo, order.titulo);
   }
   return order;
+}
+
+async function synchronizeCalendar(order: WorkOrderDocument): Promise<void> {
+  let result;
+  try {
+    result = await calendarService.syncWorkOrder({
+      workOrderId: order._id.toString(),
+      codigo: order.codigo,
+      titulo: order.titulo,
+      descripcion: order.descripcion,
+      ...(order.fechaProgramadaInicio ? { fechaProgramadaInicio: order.fechaProgramadaInicio } : {}),
+      ...(order.fechaProgramadaFin ? { fechaProgramadaFin: order.fechaProgramadaFin } : {}),
+      ...(order.googleCalendarEventId ? { googleCalendarEventId: order.googleCalendarEventId } : {})
+    });
+  } catch (error) {
+    console.error("Google Calendar synchronization failed", {
+      workOrderId: order._id.toString(),
+      errorName: error instanceof Error ? error.name : "UnknownError"
+    });
+    result = {
+      estado: "error" as const,
+      ...(order.googleCalendarEventId ? { googleCalendarEventId: order.googleCalendarEventId } : {}),
+      error: "No se pudo sincronizar con Google Calendar"
+    };
+  }
+
+  order.set({
+    googleCalendarSyncEstado: result.estado,
+    googleCalendarError: result.error,
+    googleCalendarEventId: result.googleCalendarEventId
+  });
+  try {
+    await order.save();
+  } catch (error) {
+    console.error("Google Calendar status could not be persisted", {
+      workOrderId: order._id.toString(),
+      errorName: error instanceof Error ? error.name : "UnknownError"
+    });
+  }
 }
 
 export async function requestStateChange(id: string, user: AuthUser, note?: string): Promise<WorkOrderDocument> {

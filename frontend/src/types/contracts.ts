@@ -32,6 +32,9 @@ export interface CreateWorkOrderContract {
   tecnicosAsignados: string[];
   checklist: Array<{ orden: number; instruccion: string; completado: boolean }>;
   materialesHerramientas: InventoryItemContract[];
+  fechaProgramadaInicio?: string;
+  fechaProgramadaFin?: string;
+  duracionDias?: number;
 }
 
 export interface UserOptionContract {
@@ -41,8 +44,14 @@ export interface UserOptionContract {
   rol: UserRole;
 }
 
-export type UpdateWorkOrderContract = Omit<Partial<CreateWorkOrderContract>, "supervisorResponsable"> & {
+export type UpdateWorkOrderContract = Omit<
+  Partial<CreateWorkOrderContract>,
+  "supervisorResponsable" | "fechaProgramadaInicio" | "fechaProgramadaFin" | "duracionDias"
+> & {
   supervisorResponsable?: string | null;
+  fechaProgramadaInicio?: string | null;
+  fechaProgramadaFin?: string | null;
+  duracionDias?: number | null;
 };
 
 export interface AuthUserContract {
@@ -61,6 +70,12 @@ export interface WorkOrderContract {
   prioridad: WorkOrderPriority;
   descripcion: string;
   estado: WorkOrderState;
+  fechaProgramadaInicio?: string;
+  fechaProgramadaFin?: string;
+  duracionDias?: number;
+  googleCalendarEventId?: string;
+  googleCalendarSyncEstado?: "no_configurado" | "sincronizado" | "error";
+  googleCalendarError?: string;
   creador: string | { _id: string; nombre: string; rol: UserRole };
   supervisorResponsable?: string | { _id: string; nombre: string; rol: UserRole };
   tecnicosAsignados: Array<string | { _id: string; nombre: string; rol: UserRole }>;

@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Plus, X } from "lucide-react";
 import { createWorkOrder, getAssignableUsers } from "../api/workOrders";
 import { uploadPhoto } from "../api/detail";
+import { WorkOrderScheduleFields, emptyWorkOrderSchedule, scheduleDraftError, type WorkOrderScheduleDraft } from "../components/ui/WorkOrderScheduleFields";
 import { useAuth } from "../context/AuthContext";
 import type {
   CreateWorkOrderContract,
@@ -46,6 +47,7 @@ export function CreateWorkOrderPage(): JSX.Element {
   const [technicianIds, setTechnicianIds] = useState<string[]>([]);
   const [checklist, setChecklist] = useState<ChecklistDraft[]>([]);
   const [materials, setMaterials] = useState<InventoryItemContract[]>([]);
+  const [schedule, setSchedule] = useState<WorkOrderScheduleDraft>(emptyWorkOrderSchedule);
   const [images, setImages] = useState<ImageDraft[]>([]);
   const [createdOrder, setCreatedOrder] = useState<WorkOrderContract | null>(null);
   const [error, setError] = useState("");
@@ -163,6 +165,11 @@ export function CreateWorkOrderPage(): JSX.Element {
       setError("No se pudieron cargar los usuarios para las asignaciones.");
       return;
     }
+    const invalidSchedule = scheduleDraftError(schedule);
+    if (invalidSchedule) {
+      setError(invalidSchedule);
+      return;
+    }
 
     const cleanMaterials = materials
       .filter((item) => item.nombre.trim().length > 0 && item.unidad.trim().length > 0)
@@ -177,6 +184,11 @@ export function CreateWorkOrderPage(): JSX.Element {
       equipoSector,
       prioridad,
       descripcion,
+      ...(schedule.enabled ? {
+        fechaProgramadaInicio: schedule.fechaProgramadaInicio,
+        fechaProgramadaFin: schedule.fechaProgramadaFin,
+        duracionDias: Number(schedule.duracionDias)
+      } : {}),
       ...(isManager && supervisorId ? { supervisorResponsable: supervisorId } : {}),
       tecnicosAsignados: isManager ? technicianIds : [],
       checklist: checklist
@@ -233,6 +245,8 @@ export function CreateWorkOrderPage(): JSX.Element {
           <label className="grid gap-2 text-sm font-medium">Descripcion tecnica
             <textarea required rows={4} value={descripcion} onChange={(event) => setDescripcion(event.target.value)} className="rounded-lg border px-3 py-3" />
           </label>
+
+          {isManager && <WorkOrderScheduleFields value={schedule} onChange={setSchedule} />}
 
           {isManager && (
             <section className="grid gap-3 rounded-xl border p-4">

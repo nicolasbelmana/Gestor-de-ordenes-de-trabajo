@@ -18,7 +18,7 @@ Sistema web Mobile-First para registrar, asignar y dar seguimiento a órdenes de
 - Solicitudes de cambio de estado y bandeja del JEFE para aprobar o rechazar.
 - Checklist operativo, materiales y herramientas con seguimiento de compra pendiente.
 - Evidencia fotográfica `ANTES` / `DESPUES`, comprimida en el navegador y servida mediante lectura autenticada por OT.
-- Comentarios, historial de autorizaciones y centro interactivo de notificaciones con marcado de lectura y navegación a la OT.
+- Comentarios, notificaciones internas e historial de autorizaciones.
 - Ficha imprimible desde el navegador (incluida la opción de guardar como PDF).
 - Interfaz adaptable a móvil y acceso de desarrollo desde la red local.
 
@@ -106,8 +106,7 @@ Todas las rutas de negocio salvo login requieren `Authorization: Bearer <token>`
 | `GET` | `/api/work-orders/:id/photos/:photoId` | Usuario autenticado con acceso a la OT |
 | `POST` | `/api/work-orders/:id/comments` | Usuario con acceso a la OT |
 | `GET` | `/api/users` | JEFE, SUPERVISOR |
-| `GET` | `/api/notifications` | Usuario autenticado; últimas 30 propias y `unreadCount` |
-| `PATCH` | `/api/notifications/:id/read`, `/api/notifications/read-all` | Usuario autenticado; solo modifica notificaciones propias |
+| `GET`, `PATCH` | `/api/notifications`, `/api/notifications/:id/read` | Usuario autenticado |
 
 Las imágenes no se sirven desde una ruta estática pública `/uploads`; la galería las descarga con Axios para enviar el Bearer y recibe un Blob.
 
@@ -197,7 +196,7 @@ No usar estas credenciales en producción ni exponer datos reales con estas cuen
 | `npm run build -w backend` | Compilación TypeScript del backend |
 | `npm run build -w frontend` | Typecheck y build Vite/PWA |
 
-Las pruebas backend actuales cubren RBAC de estados, lectura/visibilidad de órdenes, edición y creación, usuarios, CORS LAN, autorización de descarga de fotos y aislamiento anti-IDOR al listar/marcar notificaciones. No hay un script de tests frontend definido en `frontend/package.json`.
+Las pruebas backend actuales cubren RBAC de estados, lectura/visibilidad de órdenes, edición y creación, usuarios, CORS LAN y autorización de descarga de fotos. No hay un script de tests frontend definido en `frontend/package.json`.
 
 - Arquitectura, RBAC y anti-regresiones: [docs/CARPETA_DE_CAMPO.md](docs/CARPETA_DE_CAMPO.md)
 - Reglas de ingeniería del proyecto: [.github/copilot-instructions.md](.github/copilot-instructions.md)

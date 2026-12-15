@@ -63,6 +63,12 @@ const workOrderSchema = new Schema(
     prioridad: { type: String, enum: priorities, required: true },
     descripcion: { type: String, required: true, trim: true },
     estado: { type: String, enum: workOrderStates, required: true, default: "PREPARACION" },
+    fechaProgramadaInicio: { type: Date },
+    fechaProgramadaFin: { type: Date },
+    duracionDias: { type: Number, min: 1, max: 365 },
+    googleCalendarEventId: { type: String },
+    googleCalendarSyncEstado: { type: String, enum: ["no_configurado", "sincronizado", "error"] },
+    googleCalendarError: { type: String, maxlength: 200 },
     creador: { type: Schema.Types.ObjectId, ref: "User", required: true },
     supervisorResponsable: { type: Schema.Types.ObjectId, ref: "User" },
     tecnicosAsignados: [{ type: Schema.Types.ObjectId, ref: "User" }],
@@ -85,6 +91,7 @@ const workOrderSchema = new Schema(
 workOrderSchema.index({ estado: 1, prioridad: 1, equipoSector: 1 });
 workOrderSchema.index({ tecnicosAsignados: 1, creador: 1 });
 workOrderSchema.index({ "solicitudCambio.activa": 1 });
+workOrderSchema.index({ fechaProgramadaInicio: 1, fechaProgramadaFin: 1 });
 
 export type WorkOrderDocument = HydratedDocument<InferSchemaType<typeof workOrderSchema>>;
 export const WorkOrder = model("WorkOrder", workOrderSchema);

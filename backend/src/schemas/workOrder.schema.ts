@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { objectIdSchema } from "./common.schema.js";
+import { withWorkOrderSchedule } from "./workOrderSchedule.schema.js";
 
 export const prioritySchema = z.enum(["BAJA", "MEDIA", "ALTA", "URGENTE"]);
 export const workOrderStateSchema = z.enum(["PREPARACION", "PROCESO", "TERMINADA"]);
@@ -21,7 +22,7 @@ export const inventoryItemSchema = z.object({
   notas: z.string().trim().max(500).optional()
 });
 
-export const createWorkOrderSchema = z.object({
+export const createWorkOrderSchema = withWorkOrderSchedule({
   titulo: z.string().trim().min(1).max(200),
   equipoSector: z.string().trim().min(1).max(160),
   prioridad: prioritySchema,
