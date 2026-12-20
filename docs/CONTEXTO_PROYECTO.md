@@ -190,13 +190,14 @@ Los valores listados son nombres y ejemplos seguros de plantillas; no copiar sec
 | `OBJECT_STORAGE_REGION` | Backend | Región AWS/S3-compatible; default `auto` (valor usado por Cloudflare R2) |
 | `VITE_API_URL` | Frontend | Base API de build, default relativo `/api` |
 | `VITE_BACKEND_ORIGIN` | Frontend | Backend destino del proxy dev; ejemplo `http://127.0.0.1:3001` |
+| `VITE_ALLOWED_HOSTS` | Frontend | Hostnames exactos separados por coma permitidos por Vite en desarrollo; opcional para túneles |
 | `GOOGLE_CALENDAR_ID` | Backend | Opcional; calendario al que se espejan eventos |
 | `GOOGLE_SERVICE_ACCOUNT_EMAIL` | Backend | Opcional; correo de cuenta de servicio con acceso al calendario |
 | `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` | Backend | Opcional; clave PEM privada, con `\n` escapados si se configura en una sola línea |
 
 Las tres variables de Google Calendar deben configurarse juntas. Comparte el calendario con la cuenta de servicio y guarda su clave solo en el gestor de secretos del backend. Si falta alguna, la OT se guarda y su sincronización queda `no_configurado`; fallos externos quedan en `error` sin revertir cambios Mongo.
 
-En desarrollo Axios fuerza base relativa `/api`. Vite escucha `0.0.0.0:5173` y proxifica `/api` y `/uploads`; Express escucha `0.0.0.0`. El backend acepta en dev/test localhost, loopback y patrones IPv4 privados. Para celular se usa `http://<IP_LAN_PC>:5173`. Service Worker no se registra en HTTP sobre IP LAN porque no es contexto seguro; HTTPS es necesario para la instalación PWA completa. En producción CORS permite solicitudes sin `Origin` y solo los orígenes exactos de `CORS_ORIGINS`; un origen ajeno recibe `403` genérico.
+En desarrollo Axios fuerza base relativa `/api`. Vite escucha `0.0.0.0:5173`, permite `localhost` y `127.0.0.1`, y proxifica `/api` y `/uploads`; Express escucha `0.0.0.0`. `VITE_ALLOWED_HOSTS` agrega hostnames exactos para accesos temporales, como el host asignado por Cloudflare Tunnel, sin aceptar todos los subdominios. El backend acepta en dev/test localhost, loopback y patrones IPv4 privados. Para celular se usa `http://<IP_LAN_PC>:5173`. Service Worker no se registra en HTTP sobre IP LAN porque no es contexto seguro; HTTPS es necesario para la instalación PWA completa. En producción CORS permite solicitudes sin `Origin` y solo los orígenes exactos de `CORS_ORIGINS`; un origen ajeno recibe `403` genérico.
 
 ### Comandos locales
 
@@ -253,14 +254,7 @@ El seed crea/actualiza `jefe@mtto.local`, `supervisor@mtto.local` y `tecnico@mtt
 - Programación opcional por fecha/duración con campos visibles desde el inicio para JEFE/SUPERVISOR; sin fecha de inicio no se envían campos de programación. El calendario mensual usa rangos inclusivos y Google Calendar es best-effort.
 - Vitest + React Testing Library cubren visibilidad y payload de programación en creación para JEFE/SUPERVISOR, ausencia de controles para TECNICO, cálculo de fechas y navegación del calendario.
 - LAN de desarrollo Vite/Express y guarda de contexto seguro para Service Worker.
-- Allowlist de CORS en producción, arranque compilado `dist/server.js` y adaptador S3-compatible para `store/retrieve/delete`.
-- Verificación actual: `npm run typecheck`, `npm test -w backend`, `npm test -w frontend` y `npm run build` correctos; la suite frontend cubre cálculo de fechas y navegación/render del calendario.
-
-### Decisiones/anti-regresión
-
-- Comparar referencias de Mongo con `extractUserId` para ObjectId sin poblar y documento poblado.
-- No cambiar `estado` por `PATCH`/`PUT` generales; usar solo endpoint de aprobación o autorización directa con rol JEFE.
-- Nunca servir imágenes privadas con `express.static`; todas las descargas deben validar Bearer, pertenencia a OT, MIME y cache privada.
+-  Nunca servir imágenes privadas con `express.static`; todas las descargas deben validar Bearer, pertenencia a OT, MIME y cache privada.
 - Mantener dueño del recurso en filtros de notificaciones; no confiar solo en el ID de URL.
 - No usar `window.alert`, `window.confirm` ni `window.prompt` en frontend; `window.print()` se conserva para imprimir.
 - No reasignar `request.query` directamente en Express 5; el middleware define la consulta validada.
@@ -283,3 +277,11 @@ Incidencias históricas y sus correcciones se detallan en [CARPETA_DE_CAMPO.md](
 - [README.md](../README.md): puesta en marcha resumida.
 - [CARPETA_DE_CAMPO.md](./CARPETA_DE_CAMPO.md): memoria de incidentes y reglas anti-regresión.
 - [Instrucciones Copilot](../.github/copilot-instructions.md): reglas no negociables y contrato de notificaciones.
+Allowlist de CORS en producción, arranque compilado `dist/server.js` y adaptador S3-compatible para `store/retrieve/delete`.
+- Verificación actual: `npm run typecheck`, `npm test -w backend`, `npm test -w frontend` y `npm run build` correctos; la suite frontend cubre cálculo de fechas y navegación/render del calendario.
+
+### Decisiones/anti-regresión
+
+- Comparar referencias de Mongo con `extractUserId` para ObjectId sin poblar y documento poblado.
+- No cambiar `estado` por `PATCH`/`PUT` generales; usar solo endpoint de aprobación o autorización directa con rol JEFE.
+-

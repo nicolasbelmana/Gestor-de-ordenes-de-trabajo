@@ -66,7 +66,7 @@ La ruta antigua `/uploads/...` no se monta como contenido estático y debe respo
 
 ## Decisiones LAN y móvil vigentes
 
-- Vite escucha en `0.0.0.0:5173`, usa `/api` relativo en desarrollo y proxifica `/api` y `/uploads` hacia `VITE_BACKEND_ORIGIN` (por defecto `http://127.0.0.1:3001`). La regla proxy `/uploads` no habilita publicación: Express ya no sirve archivos estáticos allí.
+- Vite escucha en `0.0.0.0:5173`, permite `localhost` y `127.0.0.1`, usa `/api` relativo en desarrollo y proxifica `/api` y `/uploads` hacia `VITE_BACKEND_ORIGIN` (por defecto `http://127.0.0.1:3001`). Para un túnel, `VITE_ALLOWED_HOSTS` acepta hostnames exactos separados por coma; no habilitar todos los hosts. La regla proxy `/uploads` no habilita publicación: Express ya no sirve archivos estáticos allí.
 - Express escucha en `0.0.0.0`; CORS de desarrollo acepta loopback y direcciones IPv4 privadas. En el teléfono se usa la IP LAN anunciada por Vite, no una IP fija documentada.
 - El registro de Service Worker se limita a contextos seguros con `window.isSecureContext` y disponibilidad de `navigator.serviceWorker`.
 - Los controles globales fuerzan `color-scheme: light`, fondo blanco y texto oscuro en `frontend/src/index.css`.

@@ -127,6 +127,7 @@ Versiones recomendadas para desarrollo: Node.js 20 LTS, npm 10 y MongoDB Server 
 | `OBJECT_STORAGE_*` | `backend/.env` | Variables opcionales de configuración; el adaptador no está implementado |
 | `VITE_API_URL` | `frontend/.env` | Base API de build, normalmente `/api` |
 | `VITE_BACKEND_ORIGIN` | `frontend/.env` | Backend destino del proxy Vite en desarrollo |
+| `VITE_ALLOWED_HOSTS` | `frontend/.env` | Hostnames exactos separados por coma permitidos por Vite en desarrollo |
 
 Los valores de `.env.example` son plantillas, no secretos. No publicar archivos `.env` ni reutilizar el JWT de desarrollo en producción.
 
@@ -171,6 +172,14 @@ Los valores de `.env.example` son plantillas, no secretos. No publicar archivos 
 ### Acceso desde un celular en la misma Wi-Fi
 
 Vite escucha en `0.0.0.0:5173`. Abre desde el teléfono la URL `http://<IP_LOCAL_DE_LA_PC>:5173` que muestra Vite en `Network`; permite el puerto 5173 en el firewall local si hace falta. Las llamadas `/api` pasan por el proxy Vite. Sobre HTTP en IP LAN el Service Worker no se registra; la interfaz y la API siguen disponibles, pero las funciones PWA que requieren contexto seguro necesitan HTTPS.
+
+Para probar temporalmente con Cloudflare Tunnel, inicia Vite permitiendo el hostname exacto generado por el túnel:
+
+```sh
+VITE_ALLOWED_HOSTS=<subdominio>.trycloudflare.com npm run dev -w frontend
+```
+
+Reemplaza el ejemplo por el hostname real, sin `https://` ni ruta. Al terminar la demo, detén Vite y vuelve a iniciar `npm run dev -w frontend` sin esa variable; no se guarda ningún dominio temporal en el repositorio.
 
 ## Credenciales de prueba (solo desarrollo local)
 
