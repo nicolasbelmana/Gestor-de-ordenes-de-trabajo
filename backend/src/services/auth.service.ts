@@ -1,8 +1,8 @@
-import bcrypt from "bcryptjs";
 import jwt, { type SignOptions } from "jsonwebtoken";
 import { env } from "../config/env.js";
 import { User } from "../models/User.js";
 import type { LoginInput } from "../schemas/auth.schema.js";
+import { verifyPassword } from "./password.service.js";
 import { ApiError } from "../utils/ApiError.js";
 
 export async function login(input: LoginInput): Promise<{ token: string; user: { id: string; nombre: string; email: string; rol: "JEFE" | "SUPERVISOR" | "TECNICO" } }> {
@@ -11,7 +11,7 @@ export async function login(input: LoginInput): Promise<{ token: string; user: {
     throw new ApiError(401, "Credenciales invalidas");
   }
 
-  const validPassword = await bcrypt.compare(input.password, user.passwordHash);
+  const validPassword = await verifyPassword(input.password, user.passwordHash);
   if (!validPassword) {
     throw new ApiError(401, "Credenciales invalidas");
   }

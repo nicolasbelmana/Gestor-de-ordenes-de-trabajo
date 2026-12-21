@@ -231,6 +231,8 @@ npm run start -w backend
 
 El seed crea/actualiza `jefe@mtto.local`, `supervisor@mtto.local` y `tecnico@mtto.local`, contraseña compartida `MTTO2026!`; solo para desarrollo, no producción.
 
+Para bootstrap controlado de la cuenta inicial en `mtto.users`, definir temporalmente `SEED_ADMIN_EMAIL`, `SEED_ADMIN_NAME` y `SEED_ADMIN_PASSWORD` y ejecutar `npm run seed:admin -w backend`. Este script idempotente crea o actualiza una cuenta con rol `JEFE`; no reemplaza el seed de desarrollo.
+
 ### Despliegue en nube: estado y requisitos pendientes
 
 - No hay `Dockerfile`, `render.yaml`, pipeline CI/CD ni configuración de infraestructura en el árbol inspeccionado.

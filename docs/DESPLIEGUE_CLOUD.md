@@ -291,7 +291,7 @@ El backend permite requests sin `Origin` y rechaza con `403` el origin HTTP ajen
 
 - [ ] No ejecutar `npm run seed -w backend` en producción.
 - [ ] Las credenciales conocidas de desarrollo son solo referencia: `jefe@mtto.local`, `supervisor@mtto.local`, `tecnico@mtto.local`, todas con `MTTO2026!`. No deben existir ni activarse en producción.
-- [ ] Dar de alta el primer usuario con rol `JEFE` mediante un proceso operativo seguro y auditable. El repositorio no incluye hoy un bootstrap/JIT de primer usuario. La alternativa segura es una creación inicial fuera de la UI o mediante un proceso único controlado, seguido de cambio inmediato de contraseña. No reutilizar el seed ni registrar cuentas de prueba.
+- [ ] Dar de alta el primer usuario con rol `JEFE` mediante `npm run seed:admin -w backend`, con `SEED_ADMIN_EMAIL`, `SEED_ADMIN_NAME` y `SEED_ADMIN_PASSWORD` configuradas temporalmente para el proceso. El script crea o actualiza esa cuenta en `mtto.users`; retirar las variables temporales al finalizar. No reutilizar el seed de desarrollo ni registrar cuentas de prueba.
 - [ ] Verificar que se configuró `NODE_ENV=production` y al menos un origen en `CORS_ORIGINS`.
 - [ ] Verificar que `STORAGE_PROVIDER=object` y que las cinco variables R2 estén presentes.
 - [ ] Confirmar que el bucket R2 es privado y no tiene URL pública habilitada.

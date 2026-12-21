@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { Types } from "mongoose";
 import request from "supertest";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../app.js";
 import { env } from "../config/env.js";
 import { User } from "../models/User.js";
@@ -329,5 +329,61 @@ describe("work orders integration", () => {
       expect.objectContaining({ _id: ids.technician.toString(), rol: "TECNICO" })
     ]));
     expect(JSON.stringify(response.body)).not.toContain("passwordHash");
+  });
+
+  it("creates users only for JEFE, normalizes email, and keeps hashes out of responses", async () => {
+    const body = {
+      nombre: "Nuevo Técnico",
+      email: "  NUEVO-TECNICO@EXAMPLE.TEST  ",
+      password: "secure-password-123",
+      rol: "TECNICO"
+    };
+    const noToken = await request(app).post("/api/users").send(body);
+    const supervisor = await request(app)
+      .post("/api/users")
+      .set("Authorization", `Bearer ${token(ids.supervisor, "SUPERVISOR")}`)
+      .send(body);
+    const created = await request(app)
+      .post("/api/users")
+      .set("Authorization", `Bearer ${token(ids.jefe, "JEFE")}`)
+      .send(body);
+
+    expect(noToken.status).toBe(401);
+    expect(supervisor.status).toBe(403);
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      nombre: "Nuevo Técnico",
+      email: "nuevo-tecnico@example.test",
+      rol: "TECNICO",
+      activo: true
+    });
+    expect(JSON.stringify(created.body)).not.toContain("passwordHash");
+
+    const login = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "nuevo-tecnico@example.test", password: body.password });
+    expect(login.status).toBe(200);
+    expect(JSON.stringify(login.body)).not.toContain("passwordHash");
+  });
+
+  it("maps duplicate-key races during user creation to 409", async () => {
+    const duplicateError = Object.assign(new Error("duplicate key"), { code: 11000 });
+    const createSpy = vi.spyOn(User, "create").mockRejectedValueOnce(duplicateError);
+
+    try {
+      const response = await request(app)
+        .post("/api/users")
+        .set("Authorization", `Bearer ${token(ids.jefe, "JEFE")}`)
+        .send({
+          nombre: "Nuevo Técnico",
+          email: "race@example.test",
+          password: "secure-password-123",
+          rol: "TECNICO"
+        });
+
+      expect(response.status).toBe(409);
+    } finally {
+      createSpy.mockRestore();
+    }
   });
 });
