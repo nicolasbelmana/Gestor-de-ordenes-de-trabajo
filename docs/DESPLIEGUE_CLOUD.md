@@ -290,8 +290,8 @@ El backend permite requests sin `Origin` y rechaza con `403` el origin HTTP ajen
 ## 5. Seguridad y datos antes de abrir
 
 - [ ] No ejecutar `npm run seed -w backend` en producción.
-- [ ] Las credenciales conocidas de desarrollo son solo referencia: `jefe@mtto.local`, `supervisor@mtto.local`, `tecnico@mtto.local`, todas con `MTTO2026!`. No deben existir ni activarse en producción.
-- [ ] Dar de alta el primer usuario con rol `JEFE` mediante `npm run seed:admin -w backend`, con `SEED_ADMIN_EMAIL`, `SEED_ADMIN_NAME` y `SEED_ADMIN_PASSWORD` configuradas temporalmente para el proceso. El script crea o actualiza esa cuenta en `mtto.users`; retirar las variables temporales al finalizar. No reutilizar el seed de desarrollo ni registrar cuentas de prueba.
+- [ ] Las cuentas del seed de desarrollo (`jefe@mtto.local`, `supervisor@mtto.local`, `tecnico@mtto.local`) no deben existir ni activarse en producción.
+- [ ] Dar de alta el primer usuario con rol `JEFE` mediante `npm run seed:admin -w backend`, con `MONGODB_URI` de Atlas y `ADMIN_EMAIL`, `ADMIN_NAME` y `ADMIN_PASSWORD` configuradas temporalmente para el proceso. El script carga `backend/.env` y luego `.env` de raíz sin sobreescribir variables del entorno, y rechaza destinos localhost. Crea o actualiza la cuenta en `mtto.users`; retirar las variables temporales al finalizar. No reutilizar el seed de desarrollo ni registrar cuentas de prueba.
 - [ ] Verificar que se configuró `NODE_ENV=production` y al menos un origen en `CORS_ORIGINS`.
 - [ ] Verificar que `STORAGE_PROVIDER=object` y que las cinco variables R2 estén presentes.
 - [ ] Confirmar que el bucket R2 es privado y no tiene URL pública habilitada.

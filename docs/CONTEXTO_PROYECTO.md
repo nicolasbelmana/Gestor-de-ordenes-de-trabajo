@@ -208,6 +208,7 @@ npm install
 cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env
 # Cambiar backend/.env: JWT_SECRET propio de >=32 caracteres
+# Definir DEV_SEED_PASSWORD localmente antes de ejecutar el seed de desarrollo
 npm run seed -w backend
 ```
 
@@ -229,9 +230,9 @@ npm run build -w backend
 npm run start -w backend
 ```
 
-El seed crea/actualiza `jefe@mtto.local`, `supervisor@mtto.local` y `tecnico@mtto.local`, contraseña compartida `MTTO2026!`; solo para desarrollo, no producción.
+El seed crea/actualiza `jefe@mtto.local`, `supervisor@mtto.local` y `tecnico@mtto.local`, usando `DEV_SEED_PASSWORD` para las tres cuentas. Es solo para desarrollo, no producción.
 
-Para bootstrap controlado de la cuenta inicial en `mtto.users`, definir temporalmente `SEED_ADMIN_EMAIL`, `SEED_ADMIN_NAME` y `SEED_ADMIN_PASSWORD` y ejecutar `npm run seed:admin -w backend`. Este script idempotente crea o actualiza una cuenta con rol `JEFE`; no reemplaza el seed de desarrollo.
+Para bootstrap controlado de la cuenta inicial en `mtto.users`, definir temporalmente `ADMIN_EMAIL`, `ADMIN_NAME` y `ADMIN_PASSWORD` y ejecutar `npm run seed:admin -w backend`. El script carga `backend/.env` y luego `.env` de raíz sin sobrescribir variables exportadas; requiere `MONGODB_URI` y rechaza destinos localhost. Crea o actualiza una cuenta con rol `JEFE`; no reemplaza el seed de desarrollo.
 
 ### Despliegue en nube: estado y requisitos pendientes
 

@@ -154,7 +154,10 @@ Los valores de `.env.example` son plantillas, no secretos. No publicar archivos 
 4. Crea/actualiza usuarios de desarrollo:
 
    ```sh
+   read -r -s -p 'Contraseña local del seed: ' DEV_SEED_PASSWORD; printf '\n'
+   export DEV_SEED_PASSWORD
    npm run seed -w backend
+   unset DEV_SEED_PASSWORD
    ```
 
 5. Inicia backend y frontend en terminales separadas:
@@ -181,17 +184,17 @@ VITE_ALLOWED_HOSTS=<subdominio>.trycloudflare.com npm run dev -w frontend
 
 Reemplaza el ejemplo por el hostname real, sin `https://` ni ruta. Al terminar la demo, detén Vite y vuelve a iniciar `npm run dev -w frontend` sin esa variable; no se guarda ningún dominio temporal en el repositorio.
 
-## Credenciales de prueba (solo desarrollo local)
+## Usuarios de prueba (solo desarrollo local)
 
-El script `backend/src/seed/seed.ts` crea/actualiza estas cuentas y asigna la misma contraseña local:
+El script `backend/src/seed/seed.ts` crea/actualiza estas cuentas y asigna `DEV_SEED_PASSWORD` como contraseña local compartida:
 
-| Rol | Usuario | Contraseña local |
-|---|---|---|
-| JEFE | `jefe@mtto.local` | `MTTO2026!` |
-| SUPERVISOR | `supervisor@mtto.local` | `MTTO2026!` |
-| TECNICO | `tecnico@mtto.local` | `MTTO2026!` |
+| Rol | Usuario |
+|---|---|
+| JEFE | `jefe@mtto.local` |
+| SUPERVISOR | `supervisor@mtto.local` |
+| TECNICO | `tecnico@mtto.local` |
 
-No usar estas credenciales en producción ni exponer datos reales con estas cuentas.
+La contraseña se solicita a través de la variable local al ejecutar el seed; no se almacena en el repositorio. Estas cuentas son solo para desarrollo y no deben activarse en producción.
 
 ## Scripts, pruebas y documentación técnica
 

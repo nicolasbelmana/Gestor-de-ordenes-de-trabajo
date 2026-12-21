@@ -332,10 +332,11 @@ describe("work orders integration", () => {
   });
 
   it("creates users only for JEFE, normalizes email, and keeps hashes out of responses", async () => {
+    const password = `${randomUUID()}${randomUUID()}`;
     const body = {
       nombre: "Nuevo Técnico",
       email: "  NUEVO-TECNICO@EXAMPLE.TEST  ",
-      password: "secure-password-123",
+      password,
       rol: "TECNICO"
     };
     const noToken = await request(app).post("/api/users").send(body);
@@ -361,7 +362,7 @@ describe("work orders integration", () => {
 
     const login = await request(app)
       .post("/api/auth/login")
-      .send({ email: "nuevo-tecnico@example.test", password: body.password });
+      .send({ email: "nuevo-tecnico@example.test", password });
     expect(login.status).toBe(200);
     expect(JSON.stringify(login.body)).not.toContain("passwordHash");
   });
@@ -377,7 +378,7 @@ describe("work orders integration", () => {
         .send({
           nombre: "Nuevo Técnico",
           email: "race@example.test",
-          password: "secure-password-123",
+          password: `${randomUUID()}${randomUUID()}`,
           rol: "TECNICO"
         });
 

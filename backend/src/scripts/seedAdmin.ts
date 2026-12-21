@@ -1,20 +1,53 @@
+import dotenv from "dotenv";
 import mongoose from "mongoose";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createUserSchema } from "../schemas/user.schema.js";
 import { hashPassword } from "../services/password.service.js";
-import { connectDatabase } from "../config/database.js";
 import { User } from "../models/User.js";
 
+const backendDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+dotenv.config({ path: resolve(backendDirectory, ".env"), override: false, quiet: true });
+dotenv.config({ path: resolve(backendDirectory, "..", ".env"), override: false, quiet: true });
+
+function validateMongoUri(uri: string | undefined): string {
+  if (!uri?.trim()) {
+    throw new Error("MONGODB_URI is required; set it in the environment or backend/.env.");
+  }
+  if (uri !== uri.trim()) {
+    throw new Error("MONGODB_URI has leading or trailing whitespace; value omitted.");
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(uri);
+  } catch {
+    throw new Error("MONGODB_URI is not a valid MongoDB URI; value omitted.");
+  }
+
+  if (parsed.protocol !== "mongodb:" && parsed.protocol !== "mongodb+srv:") {
+    throw new Error("MONGODB_URI must use mongodb:// or mongodb+srv://.");
+  }
+  if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]") {
+    throw new Error("Refusing to seed against localhost; provide the intended Atlas MONGODB_URI.");
+  }
+
+  return uri;
+}
+
 async function seedAdmin(): Promise<void> {
+  validateMongoUri(process.env.MONGODB_URI);
   const input = createUserSchema.parse({
-    nombre: process.env.SEED_ADMIN_NAME,
-    email: process.env.SEED_ADMIN_EMAIL,
-    password: process.env.SEED_ADMIN_PASSWORD,
+    nombre: process.env.ADMIN_NAME,
+    email: process.env.ADMIN_EMAIL,
+    password: process.env.ADMIN_PASSWORD,
     rol: "JEFE",
     activo: true
   });
   const passwordHash = await hashPassword(input.password);
 
   try {
+    const { connectDatabase } = await import("../config/database.js");
     await connectDatabase();
     const users = mongoose.connection.useDb("mtto").model("User", User.schema);
     await users.findOneAndUpdate(

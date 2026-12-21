@@ -1,12 +1,17 @@
-import bcrypt from "bcryptjs";
 import { connectDatabase } from "../config/database.js";
 import { env } from "../config/env.js";
 import { User } from "../models/User.js";
+import { hashPassword } from "../services/password.service.js";
 
 async function seed(): Promise<void> {
+  const password = process.env.DEV_SEED_PASSWORD;
+  if (!password || password.length < 8 || password.length > 128) {
+    throw new Error("DEV_SEED_PASSWORD must be between 8 and 128 characters");
+  }
+
   await connectDatabase();
 
-  const passwordHash = await bcrypt.hash("MTTO2026!", 12);
+  const passwordHash = await hashPassword(password);
   await User.updateOne(
     { email: "jefe@mtto.local" },
     { $set: { nombre: "Jefe de Mantenimiento", passwordHash, rol: "JEFE", activo: true } },
