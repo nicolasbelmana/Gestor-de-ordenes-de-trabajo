@@ -5,6 +5,7 @@ import type {
   UserOptionContract,
   WorkOrderContract
 } from "../types/contracts";
+import { getUsers } from "./users";
 
 export async function listWorkOrders(params: Record<string, string | number | boolean>): Promise<{ items: WorkOrderContract[]; total: number }> {
   const response = await api.get<{ items: WorkOrderContract[]; total: number }>("/work-orders", { params });
@@ -45,8 +46,7 @@ export async function updateWorkOrder(id: string, input: UpdateWorkOrderContract
 }
 
 export async function getAssignableUsers(): Promise<UserOptionContract[]> {
-  const response = await api.get<{ items: UserOptionContract[] }>("/users");
-  return response.data.items;
+  return getUsers();
 }
 
 export async function updateWorkOrderMaterials(

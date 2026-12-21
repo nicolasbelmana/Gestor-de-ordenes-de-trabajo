@@ -3,7 +3,7 @@ import { addComment, addPhoto, getPhoto } from "../services/collaboration.servic
 import { createStorageProvider } from "../services/storage/storageFactory.js";
 import { ApiError } from "../utils/ApiError.js";
 
-function requireRequestUser(request: Request): { id: string; rol: "JEFE" | "SUPERVISOR" | "TECNICO" } {
+function requireRequestUser(request: Request): { id: string; rol: "JEFE" | "SUPERVISOR" | "TECNICO"; ownerJefeId: string } {
   if (!request.user) throw new ApiError(401, "Token requerido");
   return request.user;
 }

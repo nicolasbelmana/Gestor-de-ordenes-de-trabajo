@@ -124,7 +124,7 @@ stateDiagram-v2
 - Fotos: categorías `ANTES`/`DESPUES`; cliente comprime a WebP con objetivo aproximado de 250 KiB y dimensiones máximas 1600 px. La ruta de carga acepta hasta un archivo por petición, máximo 5 MiB, y MIME declarado JPEG/PNG/WebP. No hay verificación de magic bytes documentada en código.
 - Almacenamiento local: nombres UUID, fuera de MongoDB. Lectura se realiza por `/api/work-orders/:id/photos/:photoId` con autorización por OT y `Cache-Control: private, no-store`. No hay publicación estática de `/uploads`.
 - Notificaciones: tipos `ASIGNACION`, `REPORTE_TECNICO`, `SOLICITUD_ESTADO`, `APROBACION`, `RECHAZO`. Se notifican nuevas asignaciones, reportes de técnico a JEFE, solicitudes a JEFE y resoluciones a creador/responsables/asignados.
-- Organización/invitaciones: **No implementado / Pendiente de definir en código.** No hay modelos, endpoints, permisos ni flujos de invitación.
+- Aislamiento por JEFE: `ownerJefeId` identifica el scope; JEFE es propietario de su propio scope y sus SUPERVISOR/TECNICO lo heredan. Los recursos de dominio se consultan y mutan dentro de ese scope. No hay invitaciones ni traslado de usuarios entre scopes.
 
 ## 4. Modelos y contratos API
 
@@ -132,10 +132,10 @@ stateDiagram-v2
 
 | Modelo | Datos clave e índices |
 |---|---|
-| `User` | `nombre`, `email` único normalizado, `passwordHash` con `select:false`, `rol`, `activo`; timestamps. |
-| `Counter` | `key` único y `sequence`; timestamps. `generateWorkOrderCode()` incrementa con `findOneAndUpdate + $inc + upsert`, clave `workOrder:<año UTC>`, código `OT-YYYY-0001` (mínimo cuatro dígitos). |
-| `WorkOrder` | Código inmutable único, título, sector, prioridad, descripción, estado, fechas/duración programadas, estado/ID de sincronización Google, creador, supervisor, técnicos, checklist, materiales, fotos, comentarios, solicitud, historial y tiempos; timestamps. Índices para estado/prioridad/sector, técnico/creador, solicitud activa y rango programado. |
-| `Notification` | `destinatario`, tipo, `workOrder` opcional, título, mensaje, leída; timestamps. Índice compuesto destinatario/leída/fecha descendente. |
+| `User` | `nombre`, `email` único normalizado, `passwordHash` con `select:false`, `rol`, `ownerJefeId` indexado y `activo`; JEFE referencia su propio `_id`; timestamps. |
+| `Counter` | `ownerJefeId`, `key`, `sequence`; índice único compuesto por scope/clave. `generateWorkOrderCode()` incrementa con `findOneAndUpdate + $inc + upsert`, clave `workOrder:<año UTC>` por scope, código `OT-YYYY-0001` (mínimo cuatro dígitos). |
+| `WorkOrder` | `ownerJefeId`, código inmutable único dentro del scope, título, sector, prioridad, descripción, estado, fechas/duración programadas, estado/ID de sincronización Google, creador, supervisor, técnicos, checklist, materiales, fotos, comentarios, solicitud, historial y tiempos; timestamps. Índices compuestos por scope para código y listado, además de estado/prioridad/sector, técnico/creador, solicitud activa y rango programado. |
+| `Notification` | `ownerJefeId`, `destinatario`, tipo, `workOrder` opcional, título, mensaje, leída; timestamps. Índices por destinatario/leída/fecha y scope/fecha descendente. |
 
 ### Endpoints vigentes
 
@@ -146,9 +146,9 @@ Todas las rutas de negocio exigen JWT Bearer salvo `POST /api/auth/login` y `GET
 | `GET` | `/api/health` | Público | `{ status: "ok" }` |
 | `POST` | `/api/auth/login` | Público | Body email/password; devuelve token y usuario sin hash |
 | `GET` | `/api/auth/me` | Autenticado | Datos de usuario actual |
-| `GET` | `/api/work-orders` | Autenticado | Query paginación, estado, prioridad, sector, técnico, pendientes, búsqueda y rango `fechaDesde`/`fechaHasta`; `{ items, total }` |
+| `GET` | `/api/work-orders` | Autenticado, dentro del scope; técnico además creador/asignado | Query paginación, estado, prioridad, sector, técnico, pendientes, búsqueda y rango `fechaDesde`/`fechaHasta`; `{ items, total }` |
 | `POST` | `/api/work-orders` | Los tres roles | Crea OT; JEFE/SUPERVISOR pueden incluir programación; Zod valida y deriva fechas/duración; `201` con OT |
-| `GET` | `/api/work-orders/:id` | Autenticado, visibilidad descrita arriba | Detalle poblado; error 403 para técnico sin relación |
+| `GET` | `/api/work-orders/:id` | Autenticado, dentro del scope; técnico además creador/asignado | Detalle poblado; recursos de otro scope responden 404 |
 | `PATCH` | `/api/work-orders/:id` | JEFE, SUPERVISOR | Edición general de campos, asignaciones, checklist, materiales y programación; estado y metadatos de Google protegidos |
 | `PATCH` | `/api/work-orders/:id/details` | JEFE, SUPERVISOR | Mismo controlador/esquema de edición general |
 | `POST` | `/api/work-orders/:id/state-requests` | SUPERVISOR o técnico asignado | Nota opcional; abre solicitud de siguiente estado |
@@ -161,13 +161,20 @@ Todas las rutas de negocio exigen JWT Bearer salvo `POST /api/auth/login` y `GET
 | `POST` | `/api/work-orders/:id/comments` | JEFE/SUPERVISOR o técnico con acceso | Body `{ mensaje }`; `201` |
 | `POST` | `/api/work-orders/:id/photos` | JEFE/SUPERVISOR o técnico con acceso | Multipart: `photo`, `categoria`, `descripcion?`; `201` con URL/clave/ID |
 | `GET` | `/api/work-orders/:id/photos/:photoId` | Igual que acceso a OT | Bytes de imagen; exige Bearer; no cache privado |
-| `GET` | `/api/users` | JEFE, SUPERVISOR | `{ items: [{ _id, nombre, email, rol }] }`, usuarios activos y sin password |
-| `POST` | `/api/users` | JEFE | Alta de usuario; body Zod con nombre/email/password/rol/activo |
+| `GET` | `/api/users` | JEFE, SUPERVISOR; dentro de su scope | `{ items: [{ _id, nombre, email, rol }] }`, usuarios activos TECNICO/SUPERVISOR y sin password |
+| `POST` | `/api/users` | JEFE | Alta de TECNICO o SUPERVISOR; normaliza email, hashea contraseña y asigna `ownerJefeId` desde JWT. Crear JEFE responde 400. |
 | `GET` | `/api/notifications` | Autenticado, solo destinatario actual | Últimas 30 en orden descendente y `unreadCount`; item `_id`, `usuarioDestino`, `tipo`, `titulo`, `mensaje`, `leida`, `workOrderId?`, `createdAt` |
 | `PATCH` | `/api/notifications/:id/read` | Solo dueño autenticado | Valida ObjectId; modifica por filtro `_id + destinatario`; otro dueño obtiene 404 |
 | `PATCH` | `/api/notifications/read-all` | Solo usuario autenticado | Marca propias no leídas; respuesta 204 |
 
 No están implementadas rutas de borrar OT/usuarios, invitaciones, administración de organización ni CRUD independiente de checklist/materiales.
+
+### Aislamiento y migración de datos existentes
+
+- El JWT incluye `ownerJefeId`; el middleware vuelve a resolver el usuario y el scope en MongoDB y rechaza scopes ausentes o que no coincidan. No se toma el tenant desde el body/query.
+- Las órdenes, asignaciones, aprobaciones, fotos/comentarios, notificaciones, usuarios y contadores filtran por scope. Un ID de otro scope se oculta como 404 en endpoints de recurso.
+- **Antes de desplegar sobre `mtto`, hacer backfill con respaldo y en ventana de mantenimiento.** Para cada JEFE, establecer `ownerJefeId = _id`; asignar cada usuario subordinado al JEFE real; asignar cada OT al scope de su creador; notificaciones al scope de su destinatario/OT; y correlativos a su scope. Si los datos actuales fueron compartidos por varios JEFE, el dueño de cada registro debe decidirse explícitamente: no asignarlos automáticamente por rol ni repartirlos arbitrariamente.
+- Los documentos antiguos sin scope quedan deliberadamente fuera de las consultas hasta ser migrados. Verificar los índices actuales antes de cambiarlos: retirar el índice único simple de `WorkOrder.codigo` y `Counter.key` y crear los índices únicos compuestos `{ ownerJefeId, codigo }` y `{ ownerJefeId, key }`. No borrar registros ni reiniciar secuencias; inicializar cada contador por scope/año con el mayor correlativo ya utilizado para evitar códigos repetidos.
 
 ## 5. Entorno local, LAN y despliegue
 

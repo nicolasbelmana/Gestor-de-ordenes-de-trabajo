@@ -2,18 +2,19 @@ import type { Request, Response } from "express";
 import { Notification } from "../models/Notification.js";
 import { ApiError } from "../utils/ApiError.js";
 
-function requireRequestUser(request: Request): { id: string } {
+function requireRequestUser(request: Request): { id: string; ownerJefeId: string } {
   if (!request.user) throw new ApiError(401, "Token requerido");
   return request.user;
 }
 
 export async function listNotificationsController(request: Request, response: Response): Promise<void> {
   const user = requireRequestUser(request);
-  const items = await Notification.find({ destinatario: user.id })
+  const filter = { destinatario: user.id, ownerJefeId: user.ownerJefeId };
+  const items = await Notification.find(filter)
     .sort({ createdAt: -1 })
     .limit(30)
     .lean();
-  const unreadCount = await Notification.countDocuments({ destinatario: user.id, leida: false });
+  const unreadCount = await Notification.countDocuments({ ...filter, leida: false });
   response.json({
     items: items.map((item) => ({
       _id: item._id.toString(),
@@ -33,7 +34,7 @@ export async function markNotificationReadController(request: Request, response:
   const user = requireRequestUser(request);
   const id = (request.params as { id: string }).id;
   const notification = await Notification.findOneAndUpdate(
-    { _id: id, destinatario: user.id },
+    { _id: id, destinatario: user.id, ownerJefeId: user.ownerJefeId },
     { $set: { leida: true } },
     { new: true }
   ).lean();
@@ -53,7 +54,7 @@ export async function markNotificationReadController(request: Request, response:
 export async function markAllNotificationsReadController(request: Request, response: Response): Promise<void> {
   const user = requireRequestUser(request);
   await Notification.updateMany(
-    { destinatario: user.id, leida: false },
+    { destinatario: user.id, ownerJefeId: user.ownerJefeId, leida: false },
     { $set: { leida: true } }
   );
   response.status(204).end();

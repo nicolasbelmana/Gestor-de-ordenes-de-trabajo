@@ -9,6 +9,7 @@ import path from "node:path";
 interface AuthUser {
   id: string;
   rol: UserRole;
+  ownerJefeId: string;
 }
 
 function canCollaborate(order: {
@@ -26,7 +27,7 @@ export async function addComment(
   user: AuthUser,
   message: string
 ): Promise<{ comentario: { autor: Types.ObjectId; mensaje: string; fecha: Date } }> {
-  const order = await WorkOrder.findById(workOrderId);
+  const order = await WorkOrder.findOne({ _id: workOrderId, ownerJefeId: user.ownerJefeId });
   if (!order) throw new ApiError(404, "Orden de trabajo no encontrada");
   if (!canCollaborate(order, user)) throw new ApiError(403, "Sin acceso a esta orden");
 
@@ -48,7 +49,7 @@ export async function addPhoto(
   file: { buffer: Buffer; mimeType: string; originalName: string },
   storage: StorageProvider
 ): Promise<StoredFile & { photoId: string }> {
-  const order = await WorkOrder.findById(workOrderId);
+  const order = await WorkOrder.findOne({ _id: workOrderId, ownerJefeId: user.ownerJefeId });
   if (!order) throw new ApiError(404, "Orden de trabajo no encontrada");
   if (!canCollaborate(order, user)) throw new ApiError(403, "Sin acceso a esta orden");
 
@@ -75,7 +76,7 @@ export async function getPhoto(
   user: AuthUser,
   storage: StorageProvider
 ): Promise<{ buffer: Buffer; mimeType: string }> {
-  const order = await WorkOrder.findById(workOrderId);
+  const order = await WorkOrder.findOne({ _id: workOrderId, ownerJefeId: user.ownerJefeId });
   if (!order) throw new ApiError(404, "Orden de trabajo no encontrada");
   if (!canCollaborate(order, user)) throw new ApiError(403, "Sin acceso a esta orden");
 

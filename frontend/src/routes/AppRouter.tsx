@@ -7,6 +7,7 @@ import { CreateWorkOrderPage } from "../pages/CreateWorkOrderPage";
 import { ApprovalsPage } from "../pages/ApprovalsPage";
 import { WorkOrderDetailPage } from "../pages/WorkOrderDetailPage";
 import { CalendarPage } from "../pages/CalendarPage";
+import { UsersPage } from "../pages/UsersPage";
 
 function ProtectedLayout(): JSX.Element {
   const { user, loading } = useAuth();
@@ -33,6 +34,7 @@ export function AppRouter(): JSX.Element {
           <Route path="/orders/:id" element={<WorkOrderDetailPage />} />
           <Route element={<JefeRoute />}>
             <Route path="/approvals" element={<ApprovalsPage />} />
+            <Route path="/users" element={<UsersPage />} />
           </Route>
         </Route>
       </Route>

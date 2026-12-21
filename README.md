@@ -105,10 +105,13 @@ Todas las rutas de negocio salvo login requieren `Authorization: Bearer <token>`
 | `POST` | `/api/work-orders/:id/photos` | Usuario con acceso a la OT |
 | `GET` | `/api/work-orders/:id/photos/:photoId` | Usuario autenticado con acceso a la OT |
 | `POST` | `/api/work-orders/:id/comments` | Usuario con acceso a la OT |
-| `GET` | `/api/users` | JEFE, SUPERVISOR |
+| `GET` | `/api/users` | JEFE, SUPERVISOR; solo su scope |
+| `POST` | `/api/users` | JEFE; crea TECNICO o SUPERVISOR en su scope |
 | `GET`, `PATCH` | `/api/notifications`, `/api/notifications/:id/read` | Usuario autenticado |
 
 Las imágenes no se sirven desde una ruta estática pública `/uploads`; la galería las descarga con Axios para enviar el Bearer y recibe un Blob.
+
+Los datos se aíslan por `ownerJefeId`: cada JEFE es propietario de su scope y sus usuarios subordinados heredan esa pertenencia. Antes de aplicar esta versión sobre una base existente, seguir las instrucciones de backfill e índices en [docs/CONTEXTO_PROYECTO.md](./docs/CONTEXTO_PROYECTO.md#aislamiento-y-migración-de-datos-existentes).
 
 ## Requisitos y variables de entorno
 

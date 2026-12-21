@@ -9,18 +9,25 @@ import { env } from "../config/env.js";
 import { User } from "../models/User.js";
 import { WorkOrder } from "../models/WorkOrder.js";
 import { Notification } from "../models/Notification.js";
+import { Counter } from "../models/Counter.js";
 import { localStorageDirectory } from "../config/storage.js";
 
 const ids = {
   jefe: new Types.ObjectId(),
+  otherJefe: new Types.ObjectId(),
   supervisor: new Types.ObjectId(),
   technician: new Types.ObjectId(),
   otherTechnician: new Types.ObjectId(),
-  otherSupervisor: new Types.ObjectId()
+  otherSupervisor: new Types.ObjectId(),
+  otherScopeSupervisor: new Types.ObjectId()
 };
 
-function token(id: Types.ObjectId, rol: "JEFE" | "SUPERVISOR" | "TECNICO"): string {
-  return jwt.sign({ sub: id.toString(), rol }, env.JWT_SECRET);
+function token(
+  id: Types.ObjectId,
+  rol: "JEFE" | "SUPERVISOR" | "TECNICO",
+  ownerJefeId: Types.ObjectId = rol === "JEFE" ? id : ids.jefe
+): string {
+  return jwt.sign({ sub: id.toString(), rol, ownerJefeId: ownerJefeId.toString() }, env.JWT_SECRET);
 }
 
 function orderBody(overrides: Record<string, unknown> = {}) {
@@ -30,6 +37,7 @@ function orderBody(overrides: Record<string, unknown> = {}) {
     prioridad: "MEDIA",
     descripcion: "Revisar bomba",
     estado: "PREPARACION",
+    ownerJefeId: ids.jefe,
     creador: ids.supervisor,
     supervisorResponsable: ids.supervisor,
     tecnicosAsignados: [ids.technician],
@@ -43,11 +51,13 @@ function orderBody(overrides: Record<string, unknown> = {}) {
 describe("work orders integration", () => {
   beforeEach(async () => {
     await User.create([
-      { _id: ids.jefe, nombre: "Jefe QA", email: "jefe-qa@example.test", passwordHash: "hash", rol: "JEFE" },
-      { _id: ids.supervisor, nombre: "Supervisor QA", email: "supervisor-qa@example.test", passwordHash: "hash", rol: "SUPERVISOR" },
-      { _id: ids.otherSupervisor, nombre: "Otro Supervisor", email: "supervisor-2@example.test", passwordHash: "hash", rol: "SUPERVISOR" },
-      { _id: ids.technician, nombre: "Tecnico QA", email: "tecnico-qa@example.test", passwordHash: "hash", rol: "TECNICO" },
-      { _id: ids.otherTechnician, nombre: "Otro Tecnico", email: "tecnico-2@example.test", passwordHash: "hash", rol: "TECNICO" }
+      { _id: ids.jefe, nombre: "Jefe QA", email: "jefe-qa@example.test", passwordHash: "hash", rol: "JEFE", ownerJefeId: ids.jefe },
+      { _id: ids.supervisor, nombre: "Supervisor QA", email: "supervisor-qa@example.test", passwordHash: "hash", rol: "SUPERVISOR", ownerJefeId: ids.jefe },
+      { _id: ids.otherSupervisor, nombre: "Otro Supervisor", email: "supervisor-2@example.test", passwordHash: "hash", rol: "SUPERVISOR", ownerJefeId: ids.jefe },
+      { _id: ids.technician, nombre: "Tecnico QA", email: "tecnico-qa@example.test", passwordHash: "hash", rol: "TECNICO", ownerJefeId: ids.jefe },
+      { _id: ids.otherTechnician, nombre: "Otro Tecnico", email: "tecnico-2@example.test", passwordHash: "hash", rol: "TECNICO", ownerJefeId: ids.jefe },
+      { _id: ids.otherJefe, nombre: "Otro Jefe", email: "jefe-2@example.test", passwordHash: "hash", rol: "JEFE", ownerJefeId: ids.otherJefe },
+      { _id: ids.otherScopeSupervisor, nombre: "Supervisor ajeno", email: "supervisor-foreign@example.test", passwordHash: "hash", rol: "SUPERVISOR", ownerJefeId: ids.otherJefe }
     ]);
   });
 
@@ -244,6 +254,7 @@ describe("work orders integration", () => {
     const order = await WorkOrder.create({ ...orderBody(), codigo: "OT-2026-9040" });
     const ownNotification = await Notification.create({
       destinatario: ids.technician,
+      ownerJefeId: ids.jefe,
       tipo: "ASIGNACION",
       workOrder: order._id,
       titulo: "Asignacion nueva",
@@ -252,6 +263,7 @@ describe("work orders integration", () => {
     });
     const foreignNotification = await Notification.create({
       destinatario: ids.otherTechnician,
+      ownerJefeId: ids.jefe,
       tipo: "ASIGNACION",
       workOrder: order._id,
       titulo: "Otra asignacion",
@@ -287,6 +299,7 @@ describe("work orders integration", () => {
 
     await Notification.create({
       destinatario: ids.technician,
+      ownerJefeId: ids.jefe,
       tipo: "SOLICITUD_ESTADO",
       workOrder: order._id,
       titulo: "Solicitud",
@@ -331,6 +344,74 @@ describe("work orders integration", () => {
     expect(JSON.stringify(response.body)).not.toContain("passwordHash");
   });
 
+  it("isolates users and work orders between two JEFE scopes", async () => {
+    const foreignOrder = await WorkOrder.create({
+      ...orderBody({
+        codigo: "OT-2026-9050",
+        ownerJefeId: ids.otherJefe,
+        creador: ids.otherScopeSupervisor,
+        supervisorResponsable: ids.otherScopeSupervisor,
+        tecnicosAsignados: []
+      })
+    });
+
+    const foreignList = await request(app)
+      .get("/api/work-orders?page=1&limit=100")
+      .set("Authorization", `Bearer ${token(ids.jefe, "JEFE")}`);
+    const foreignRead = await request(app)
+      .get(`/api/work-orders/${foreignOrder.id}`)
+      .set("Authorization", `Bearer ${token(ids.jefe, "JEFE")}`);
+    const foreignUpdate = await request(app)
+      .patch(`/api/work-orders/${foreignOrder.id}`)
+      .set("Authorization", `Bearer ${token(ids.jefe, "JEFE")}`)
+      .send({ titulo: "Intento de edicion cruzada" });
+    const ownTeam = await request(app)
+      .get("/api/users")
+      .set("Authorization", `Bearer ${token(ids.jefe, "JEFE")}`);
+    const foreignTeam = await request(app)
+      .get("/api/users")
+      .set("Authorization", `Bearer ${token(ids.otherJefe, "JEFE")}`);
+
+    expect(foreignList.body.items).toHaveLength(0);
+    expect(foreignRead.status).toBe(404);
+    expect(foreignUpdate.status).toBe(404);
+    expect((await WorkOrder.findById(foreignOrder.id).lean())?.titulo).toBe("Mantenimiento bomba");
+    expect(ownTeam.body.items.map((user: { _id: string }) => user._id)).not.toContain(ids.otherScopeSupervisor.toString());
+    expect(foreignTeam.body.items.map((user: { _id: string }) => user._id)).toContain(ids.otherScopeSupervisor.toString());
+  });
+
+  it("partitions correlatives by JEFE scope and rejects cross-scope assignments", async () => {
+    const payload = {
+      titulo: "OT aislada",
+      equipoSector: "Linea 1",
+      prioridad: "MEDIA",
+      descripcion: "Verificar aislamiento",
+      tecnicosAsignados: [],
+      checklist: [],
+      materialesHerramientas: []
+    };
+    const firstScopeOrder = await request(app)
+      .post("/api/work-orders")
+      .set("Authorization", `Bearer ${token(ids.jefe, "JEFE")}`)
+      .send(payload);
+    const secondScopeOrder = await request(app)
+      .post("/api/work-orders")
+      .set("Authorization", `Bearer ${token(ids.otherJefe, "JEFE")}`)
+      .send(payload);
+    const crossScopeAssignment = await request(app)
+      .post("/api/work-orders")
+      .set("Authorization", `Bearer ${token(ids.jefe, "JEFE")}`)
+      .send({ ...payload, supervisorResponsable: ids.otherScopeSupervisor.toString() });
+
+    expect(firstScopeOrder.status).toBe(201);
+    expect(secondScopeOrder.status).toBe(201);
+    expect(firstScopeOrder.body.codigo).toMatch(/^OT-\d{4}-0001$/);
+    expect(secondScopeOrder.body.codigo).toBe(firstScopeOrder.body.codigo);
+    expect(crossScopeAssignment.status).toBe(400);
+    expect(await Counter.countDocuments({ ownerJefeId: ids.jefe })).toBe(1);
+    expect(await Counter.countDocuments({ ownerJefeId: ids.otherJefe })).toBe(1);
+  });
+
   it("creates users only for JEFE, normalizes email, and keeps hashes out of responses", async () => {
     const password = `${randomUUID()}${randomUUID()}`;
     const body = {
@@ -344,6 +425,10 @@ describe("work orders integration", () => {
       .post("/api/users")
       .set("Authorization", `Bearer ${token(ids.supervisor, "SUPERVISOR")}`)
       .send(body);
+    const jefeCreationAttempt = await request(app)
+      .post("/api/users")
+      .set("Authorization", `Bearer ${token(ids.jefe, "JEFE")}`)
+      .send({ ...body, email: "new-chief@example.test", rol: "JEFE" });
     const created = await request(app)
       .post("/api/users")
       .set("Authorization", `Bearer ${token(ids.jefe, "JEFE")}`)
@@ -351,6 +436,7 @@ describe("work orders integration", () => {
 
     expect(noToken.status).toBe(401);
     expect(supervisor.status).toBe(403);
+    expect(jefeCreationAttempt.status).toBe(400);
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({
       nombre: "Nuevo Técnico",
@@ -359,6 +445,19 @@ describe("work orders integration", () => {
       activo: true
     });
     expect(JSON.stringify(created.body)).not.toContain("passwordHash");
+    expect((await User.findById(created.body.id).lean())?.ownerJefeId.toString()).toBe(ids.jefe.toString());
+    const duplicateNormalizedEmail = await request(app)
+      .post("/api/users")
+      .set("Authorization", `Bearer ${token(ids.jefe, "JEFE")}`)
+      .send({ ...body, email: "nuevo-tecnico@example.test" });
+    expect(duplicateNormalizedEmail.status).toBe(409);
+
+    const createdSupervisor = await request(app)
+      .post("/api/users")
+      .set("Authorization", `Bearer ${token(ids.jefe, "JEFE")}`)
+      .send({ ...body, email: "new-supervisor@example.test", rol: "SUPERVISOR" });
+    expect(createdSupervisor.status).toBe(201);
+    expect(createdSupervisor.body.rol).toBe("SUPERVISOR");
 
     const login = await request(app)
       .post("/api/auth/login")

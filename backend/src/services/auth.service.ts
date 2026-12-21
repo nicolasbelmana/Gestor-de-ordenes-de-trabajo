@@ -15,9 +15,20 @@ export async function login(input: LoginInput): Promise<{ token: string; user: {
   if (!validPassword) {
     throw new ApiError(401, "Credenciales invalidas");
   }
+  const id = user._id.toString();
+  const storedOwnerJefeId = user.ownerJefeId?.toString();
+  if (user.rol === "JEFE" && storedOwnerJefeId !== id) {
+    throw new ApiError(403, "El scope de JEFE no esta correctamente configurado");
+  }
+  const ownerJefeId = user.rol === "JEFE" ? id : storedOwnerJefeId;
+  if (!ownerJefeId) throw new ApiError(403, "El usuario no tiene un scope de JEFE configurado");
 
   const token = jwt.sign(
-    { sub: user._id.toString(), rol: user.rol },
+    {
+      sub: user._id.toString(),
+      rol: user.rol,
+      ownerJefeId
+    },
     env.JWT_SECRET,
     { expiresIn: env.JWT_EXPIRES_IN } as SignOptions
   );

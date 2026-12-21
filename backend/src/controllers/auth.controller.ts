@@ -11,7 +11,7 @@ export async function loginController(request: Request, response: Response): Pro
 
 export async function meController(request: Request, response: Response): Promise<void> {
   if (!request.user) throw new ApiError(401, "Token requerido");
-  const user = await User.findById(request.user.id).lean();
+  const user = await User.findOne({ _id: request.user.id, ownerJefeId: request.user.ownerJefeId }).lean();
   if (!user) throw new ApiError(404, "Usuario no encontrado");
   response.json({
     id: user._id.toString(),

@@ -10,9 +10,14 @@ import { User } from "../models/User.js";
 import { WorkOrder } from "../models/WorkOrder.js";
 
 const supervisorId = new Types.ObjectId();
+const jefeId = new Types.ObjectId();
 
 function supervisorToken(): string {
-  return jwt.sign({ sub: supervisorId.toString(), rol: "SUPERVISOR" }, env.JWT_SECRET);
+  return jwt.sign({
+    sub: supervisorId.toString(),
+    rol: "SUPERVISOR",
+    ownerJefeId: jefeId.toString()
+  }, env.JWT_SECRET);
 }
 
 function createPayload(schedule: Record<string, unknown> = {}) {
@@ -32,11 +37,20 @@ function createPayload(schedule: Record<string, unknown> = {}) {
 describe("work-order scheduling API", () => {
   beforeEach(async () => {
     await User.create({
+      _id: jefeId,
+      nombre: "Jefe QA",
+      email: "calendar-jefe@example.test",
+      passwordHash: "hash",
+      rol: "JEFE",
+      ownerJefeId: jefeId
+    });
+    await User.create({
       _id: supervisorId,
       nombre: "Supervisor QA",
       email: "calendar-supervisor@example.test",
       passwordHash: "hash",
-      rol: "SUPERVISOR"
+      rol: "SUPERVISOR",
+      ownerJefeId: jefeId
     });
   });
 
@@ -99,6 +113,7 @@ describe("work-order scheduling API", () => {
   it("updates and clears a schedule while updating or deleting its mirrored event", async () => {
     const order = await WorkOrder.create({
       codigo: "OT-2026-2060",
+      ownerJefeId: jefeId,
       titulo: "Inspección de bomba",
       equipoSector: "Linea 1",
       prioridad: "MEDIA",
@@ -163,6 +178,7 @@ describe("work-order scheduling API", () => {
     await WorkOrder.create([
       {
         codigo: "OT-2026-2062",
+        ownerJefeId: jefeId,
         titulo: "Cruza el rango",
         equipoSector: "Linea 1",
         prioridad: "MEDIA",
@@ -179,6 +195,7 @@ describe("work-order scheduling API", () => {
       },
       {
         codigo: "OT-2026-2063",
+        ownerJefeId: jefeId,
         titulo: "Fuera del rango",
         equipoSector: "Linea 1",
         prioridad: "MEDIA",
@@ -210,10 +227,12 @@ describe("work-order scheduling API", () => {
       nombre: "Técnico QA",
       email: "calendar-technician@example.test",
       passwordHash: "hash",
-      rol: "TECNICO"
+      rol: "TECNICO",
+      ownerJefeId: jefeId
     });
     const order = await WorkOrder.create({
       codigo: "OT-2026-2061",
+      ownerJefeId: jefeId,
       titulo: "OT asignada",
       equipoSector: "Linea 1",
       prioridad: "MEDIA",
@@ -242,7 +261,8 @@ describe("work-order scheduling API", () => {
       nombre: "Técnico reportante",
       email: "calendar-reporter@example.test",
       passwordHash: "hash",
-      rol: "TECNICO"
+      rol: "TECNICO",
+      ownerJefeId: jefeId
     });
     const response = await request(app)
       .post("/api/work-orders")

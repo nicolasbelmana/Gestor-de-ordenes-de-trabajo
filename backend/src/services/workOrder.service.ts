@@ -13,6 +13,7 @@ import { calendarService } from "./calendarService.js";
 interface AuthUser {
   id: string;
   rol: UserRole;
+  ownerJefeId: string;
 }
 
 export interface WorkOrderListFilters {
@@ -42,12 +43,14 @@ export async function createWorkOrder(input: CreateWorkOrderInput, user: AuthUse
     : input.supervisorResponsable;
   await validateAssignments(
     user.rol === "TECNICO" ? undefined : supervisorId,
-    user.rol === "TECNICO" ? [] : input.tecnicosAsignados
+    user.rol === "TECNICO" ? [] : input.tecnicosAsignados,
+    user.ownerJefeId
   );
   if (user.rol === "TECNICO") {
-    const code = await generateWorkOrderCode();
+    const code = await generateWorkOrderCode(user.ownerJefeId);
     const order = await WorkOrder.create({
       codigo: code,
+      ownerJefeId: new Types.ObjectId(user.ownerJefeId),
       titulo: input.titulo,
       equipoSector: input.equipoSector,
       prioridad: input.prioridad,
@@ -61,6 +64,7 @@ export async function createWorkOrder(input: CreateWorkOrderInput, user: AuthUse
     });
 
     await notifyChiefs(
+      user.ownerJefeId,
       order._id,
       "REPORTE_TECNICO",
       "Nuevo reporte de falla",
@@ -69,9 +73,10 @@ export async function createWorkOrder(input: CreateWorkOrderInput, user: AuthUse
     return order;
   }
 
-  const code = await generateWorkOrderCode();
+  const code = await generateWorkOrderCode(user.ownerJefeId);
   const order = await WorkOrder.create({
     codigo: code,
+    ownerJefeId: new Types.ObjectId(user.ownerJefeId),
     titulo: input.titulo,
     equipoSector: input.equipoSector,
     prioridad: input.prioridad,
@@ -89,6 +94,7 @@ export async function createWorkOrder(input: CreateWorkOrderInput, user: AuthUse
   });
   await synchronizeCalendar(order);
   await notifyAssignees(
+    user.ownerJefeId,
     order._id,
     [supervisorId, ...input.tecnicosAsignados].filter((id): id is string => Boolean(id)),
     order.codigo,
@@ -98,7 +104,7 @@ export async function createWorkOrder(input: CreateWorkOrderInput, user: AuthUse
 }
 
 export async function listWorkOrders(filters: WorkOrderListFilters, user: AuthUser): Promise<{ items: WorkOrderDocument[]; total: number }> {
-  const filter: FilterQuery<WorkOrderDocument> = {};
+  const filter: FilterQuery<WorkOrderDocument> = { ownerJefeId: new Types.ObjectId(user.ownerJefeId) };
 
   if (user.rol === "TECNICO") {
     const userObjectId = new Types.ObjectId(user.id);
@@ -132,15 +138,26 @@ export async function listWorkOrders(filters: WorkOrderListFilters, user: AuthUs
   }
 
   const skip = (filters.page - 1) * filters.limit;
+  const scopedUserPopulate = [
+    { path: "creador", select: "nombre email rol", match: { ownerJefeId: user.ownerJefeId } },
+    { path: "supervisorResponsable", select: "nombre email rol", match: { ownerJefeId: user.ownerJefeId } },
+    { path: "tecnicosAsignados", select: "nombre email rol", match: { ownerJefeId: user.ownerJefeId } }
+  ];
   const [items, total] = await Promise.all([
-    WorkOrder.find(filter).populate("creador supervisorResponsable tecnicosAsignados", "nombre email rol").sort({ createdAt: -1 }).skip(skip).limit(filters.limit).lean(),
+    WorkOrder.find(filter).populate(scopedUserPopulate).sort({ createdAt: -1 }).skip(skip).limit(filters.limit).lean(),
     WorkOrder.countDocuments(filter)
   ]);
   return { items: items as WorkOrderDocument[], total };
 }
 
 export async function getWorkOrder(id: string, user: AuthUser): Promise<WorkOrderDocument> {
-  const order = await WorkOrder.findById(id).populate("creador supervisorResponsable tecnicosAsignados", "nombre email rol").lean();
+  const order = await WorkOrder.findOne({ _id: id, ownerJefeId: user.ownerJefeId })
+    .populate([
+      { path: "creador", select: "nombre email rol", match: { ownerJefeId: user.ownerJefeId } },
+      { path: "supervisorResponsable", select: "nombre email rol", match: { ownerJefeId: user.ownerJefeId } },
+      { path: "tecnicosAsignados", select: "nombre email rol", match: { ownerJefeId: user.ownerJefeId } }
+    ])
+    .lean();
   if (!order) throw new ApiError(404, "Orden de trabajo no encontrada");
 
   if (user.rol === "TECNICO") {
@@ -155,14 +172,14 @@ export async function getWorkOrder(id: string, user: AuthUser): Promise<WorkOrde
 export async function updateWorkOrder(id: string, input: UpdateWorkOrderInput, user: AuthUser): Promise<WorkOrderDocument> {
   if (user.rol === "TECNICO") throw new ApiError(403, "Los tecnicos no pueden editar la cabecera");
 
-  const order = await WorkOrder.findById(id);
+  const order = await WorkOrder.findOne({ _id: id, ownerJefeId: user.ownerJefeId });
   if (!order) throw new ApiError(404, "Orden de trabajo no encontrada");
 
   if ("estado" in input || "historialEstados" in input || "solicitudCambio" in input || "tiemposEtapa" in input) {
     throw new ApiError(400, "El estado solo puede cambiarse mediante aprobaciones");
   }
 
-  await validateAssignments(input.supervisorResponsable, input.tecnicosAsignados);
+  await validateAssignments(input.supervisorResponsable, input.tecnicosAsignados, user.ownerJefeId);
   const previousAssignees = new Set([
     ...(order.supervisorResponsable ? [order.supervisorResponsable.toString()] : []),
     ...order.tecnicosAsignados.map((technician) => technician.toString())
@@ -211,7 +228,7 @@ export async function updateWorkOrder(id: string, input: UpdateWorkOrderInput, u
   await order.save();
   await synchronizeCalendar(order);
   if (newlyAssigned.length > 0) {
-    await notifyAssignees(order._id, newlyAssigned, order.codigo, order.titulo);
+    await notifyAssignees(user.ownerJefeId, order._id, newlyAssigned, order.codigo, order.titulo);
   }
   return order;
 }
@@ -258,7 +275,7 @@ async function synchronizeCalendar(order: WorkOrderDocument): Promise<void> {
 export async function requestStateChange(id: string, user: AuthUser, note?: string): Promise<WorkOrderDocument> {
   if (user.rol === "JEFE") throw new ApiError(403, "El JEFE resuelve estados desde la bandeja");
 
-  const order = await WorkOrder.findById(id);
+  const order = await WorkOrder.findOne({ _id: id, ownerJefeId: user.ownerJefeId });
   if (!order) throw new ApiError(404, "Orden de trabajo no encontrada");
 
   const canManage = user.rol === "SUPERVISOR"
@@ -276,13 +293,14 @@ export async function requestStateChange(id: string, user: AuthUser, note?: stri
     ...(note ? { notaSolicitante: note } : {})
   } as const;
   const updatedOrder = await WorkOrder.findOneAndUpdate(
-    { _id: id, estado: requestedState, "solicitudCambio.activa": { $ne: true } },
+    { _id: id, ownerJefeId: user.ownerJefeId, estado: requestedState, "solicitudCambio.activa": { $ne: true } },
     { $set: { solicitudCambio: stateRequest } },
     { new: true }
   );
   if (!updatedOrder) throw new ApiError(409, "La solicitud ya fue creada o la orden cambio de estado");
 
   await notifyChiefs(
+    user.ownerJefeId,
     updatedOrder._id,
     "SOLICITUD_ESTADO",
     "Nueva solicitud de cambio de estado",
@@ -293,7 +311,7 @@ export async function requestStateChange(id: string, user: AuthUser, note?: stri
 
 export async function approveStateChange(id: string, user: AuthUser): Promise<WorkOrderDocument> {
   if (user.rol !== "JEFE") throw new ApiError(403, "Solo el JEFE puede aprobar");
-  const order = await WorkOrder.findOne({ _id: id, "solicitudCambio.activa": true });
+  const order = await WorkOrder.findOne({ _id: id, ownerJefeId: user.ownerJefeId, "solicitudCambio.activa": true });
   if (!order) throw new ApiError(409, "No hay una solicitud activa que aprobar");
 
   const destination = order.solicitudCambio?.estadoDestino;
@@ -323,7 +341,7 @@ export async function approveStateChange(id: string, user: AuthUser): Promise<Wo
   };
 
   const resolved = await WorkOrder.findOneAndUpdate(
-    { _id: id, "solicitudCambio.activa": true, estado: previous },
+    { _id: id, ownerJefeId: user.ownerJefeId, "solicitudCambio.activa": true, estado: previous },
     {
       $set: {
         estado: destination,
@@ -364,7 +382,7 @@ export async function approveStateChange(id: string, user: AuthUser): Promise<Wo
 export async function rejectStateChange(id: string, user: AuthUser, observation: string): Promise<WorkOrderDocument> {
   if (user.rol !== "JEFE") throw new ApiError(403, "Solo el JEFE puede rechazar");
 
-  const order = await WorkOrder.findOne({ _id: id, "solicitudCambio.activa": true });
+  const order = await WorkOrder.findOne({ _id: id, ownerJefeId: user.ownerJefeId, "solicitudCambio.activa": true });
   if (!order) throw new ApiError(409, "No hay una solicitud activa que rechazar");
 
   const destination = order.solicitudCambio?.estadoDestino;
@@ -372,7 +390,7 @@ export async function rejectStateChange(id: string, user: AuthUser, observation:
 
   const previous = order.estado;
   const resolved = await WorkOrder.findOneAndUpdate(
-    { _id: id, "solicitudCambio.activa": true, estado: previous },
+    { _id: id, ownerJefeId: user.ownerJefeId, "solicitudCambio.activa": true, estado: previous },
     {
       $set: { solicitudCambio: { activa: false } },
       $push: {
@@ -406,7 +424,7 @@ export async function toggleChecklistStep(
   completed: boolean,
   user: AuthUser
 ): Promise<WorkOrderDocument> {
-  const order = await WorkOrder.findById(workOrderId);
+  const order = await WorkOrder.findOne({ _id: workOrderId, ownerJefeId: user.ownerJefeId });
   if (!order) throw new ApiError(404, "Orden de trabajo no encontrada");
   if (order.estado !== "PROCESO") throw new ApiError(409, "El checklist solo se ejecuta en PROCESO");
 
@@ -430,7 +448,7 @@ export async function updateMaterials(
   materials: CreateWorkOrderInput["materialesHerramientas"],
   user: AuthUser
 ): Promise<WorkOrderDocument> {
-  const order = await WorkOrder.findById(workOrderId);
+  const order = await WorkOrder.findOne({ _id: workOrderId, ownerJefeId: user.ownerJefeId });
   if (!order) throw new ApiError(404, "Orden de trabajo no encontrada");
   if (user.rol === "TECNICO") {
     const assigned = order.tecnicosAsignados.some((technician) => extractUserId(technician) === user.id);
@@ -475,7 +493,11 @@ export async function updateMaterials(
 
 export async function authorizeStateChangeDirectly(id: string, user: AuthUser): Promise<WorkOrderDocument> {
   if (user.rol !== "JEFE") throw new ApiError(403, "Solo el JEFE puede autorizar directamente");
-  const order = await WorkOrder.findOne({ _id: id, "solicitudCambio.activa": { $ne: true } });
+  const order = await WorkOrder.findOne({
+    _id: id,
+    ownerJefeId: user.ownerJefeId,
+    "solicitudCambio.activa": { $ne: true }
+  });
   if (!order) throw new ApiError(404, "Orden inexistente o con solicitud activa");
   if (order.estado === "TERMINADA") throw new ApiError(409, "La orden ya esta terminada");
 
@@ -490,7 +512,7 @@ export async function authorizeStateChangeDirectly(id: string, user: AuthUser): 
   const processDuration = Math.max(0, now.getTime() - (processStart?.getTime() ?? now.getTime()));
 
   const resolved = await WorkOrder.findOneAndUpdate(
-    { _id: id, estado: from, "solicitudCambio.activa": { $ne: true } },
+    { _id: id, ownerJefeId: user.ownerJefeId, estado: from, "solicitudCambio.activa": { $ne: true } },
     {
       $set: {
         estado: to,
@@ -525,11 +547,16 @@ export async function authorizeStateChangeDirectly(id: string, user: AuthUser): 
 
 async function validateAssignments(
   supervisorId: string | null | undefined,
-  technicianIds: readonly string[] | undefined
+  technicianIds: readonly string[] | undefined,
+  ownerJefeId: string
 ): Promise<void> {
   const ids = [...new Set([...(supervisorId ? [supervisorId] : []), ...(technicianIds ?? [])])];
   if (ids.length === 0) return;
-  const users = await User.find({ _id: { $in: ids }, activo: true }).select("_id rol").lean();
+  const users = await User.find({
+    _id: { $in: ids },
+    ownerJefeId,
+    activo: true
+  }).select("_id rol").lean();
   if (users.length !== ids.length) throw new ApiError(400, "Una o mas asignaciones no corresponden a usuarios activos");
 
   const rolesById = new Map(users.map((user) => [user._id.toString(), user.rol]));
@@ -544,15 +571,17 @@ async function validateAssignments(
 }
 
 async function notifyChiefs(
+  ownerJefeId: string,
   workOrderId: Types.ObjectId,
   type: "REPORTE_TECNICO" | "SOLICITUD_ESTADO",
   titulo: string,
   mensaje: string
 ): Promise<void> {
-  const chiefs = await User.find({ rol: "JEFE", activo: true }).select("_id").lean();
+  const chiefs = await User.find({ _id: ownerJefeId, rol: "JEFE", activo: true }).select("_id").lean();
   await Notification.insertMany(
     chiefs.map((chief) => ({
       destinatario: chief._id,
+      ownerJefeId: new Types.ObjectId(ownerJefeId),
       tipo: type,
       workOrder: workOrderId,
       titulo,
@@ -563,6 +592,7 @@ async function notifyChiefs(
 }
 
 async function notifyAssignees(
+  ownerJefeId: string,
   workOrderId: Types.ObjectId,
   userIds: readonly string[],
   code: string,
@@ -573,6 +603,7 @@ async function notifyAssignees(
   await Notification.insertMany(
     recipients.map((recipient) => ({
       destinatario: new Types.ObjectId(recipient),
+      ownerJefeId: new Types.ObjectId(ownerJefeId),
       tipo: "ASIGNACION",
       workOrder: workOrderId,
       titulo: "Nueva asignacion de orden",
@@ -596,6 +627,7 @@ async function notifyResponsible(
   await Notification.insertMany(
     [...ids].map((recipient) => ({
       destinatario: new Types.ObjectId(recipient),
+      ownerJefeId: order.ownerJefeId,
       tipo: type,
       workOrder: order._id,
       titulo,

@@ -4,8 +4,16 @@ import type { CreateUserInput } from "../schemas/user.schema.js";
 import { hashPassword } from "../services/password.service.js";
 import { ApiError } from "../utils/ApiError.js";
 
-export async function listUsersController(_request: Request, response: Response): Promise<void> {
-  const users = await User.find({ activo: true }).select("nombre email rol").sort({ nombre: 1 }).lean();
+export async function listUsersController(request: Request, response: Response): Promise<void> {
+  if (!request.user) throw new ApiError(401, "Token requerido");
+  const users = await User.find({
+    ownerJefeId: request.user.ownerJefeId,
+    activo: true,
+    rol: { $in: ["SUPERVISOR", "TECNICO"] }
+  })
+    .select("nombre email rol")
+    .sort({ nombre: 1 })
+    .lean();
   response.json({
     items: users.map((user) => ({
       _id: user._id.toString(),
@@ -17,18 +25,21 @@ export async function listUsersController(_request: Request, response: Response)
 }
 
 export async function createUserController(request: Request, response: Response): Promise<void> {
+  if (!request.user) throw new ApiError(401, "Token requerido");
   const input = request.body as CreateUserInput;
-  const existing = await User.findOne({ email: input.email }).lean();
+  const email = input.email.trim().toLowerCase();
+  const existing = await User.findOne({ email }).lean();
   if (existing) throw new ApiError(409, "Ya existe un usuario con ese email");
 
   const passwordHash = await hashPassword(input.password);
   try {
     const user = await User.create({
       nombre: input.nombre,
-      email: input.email,
+      email,
       passwordHash,
       rol: input.rol,
-      activo: input.activo
+      activo: input.activo,
+      ownerJefeId: request.user.ownerJefeId
     });
 
     response.status(201).json({

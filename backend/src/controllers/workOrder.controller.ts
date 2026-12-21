@@ -18,7 +18,7 @@ import {
 import { ApiError } from "../utils/ApiError.js";
 import { WorkOrder } from "../models/WorkOrder.js";
 
-function requireRequestUser(request: Request): { id: string; rol: "JEFE" | "SUPERVISOR" | "TECNICO" } {
+function requireRequestUser(request: Request): { id: string; rol: "JEFE" | "SUPERVISOR" | "TECNICO"; ownerJefeId: string } {
   if (!request.user) throw new ApiError(401, "Token requerido");
   return request.user;
 }
@@ -73,9 +73,13 @@ export async function rejectController(request: Request, response: Response): Pr
 }
 
 export async function pendingApprovalsController(request: Request, response: Response): Promise<void> {
-  requireRequestUser(request);
-  const items = await WorkOrder.find({ "solicitudCambio.activa": true })
-    .populate("creador supervisorResponsable tecnicosAsignados", "nombre email rol")
+  const user = requireRequestUser(request);
+  const items = await WorkOrder.find({ ownerJefeId: user.ownerJefeId, "solicitudCambio.activa": true })
+    .populate([
+      { path: "creador", select: "nombre email rol", match: { ownerJefeId: user.ownerJefeId } },
+      { path: "supervisorResponsable", select: "nombre email rol", match: { ownerJefeId: user.ownerJefeId } },
+      { path: "tecnicosAsignados", select: "nombre email rol", match: { ownerJefeId: user.ownerJefeId } }
+    ])
     .sort({ "solicitudCambio.fechaSolicitud": 1 })
     .lean();
   response.json({ items });

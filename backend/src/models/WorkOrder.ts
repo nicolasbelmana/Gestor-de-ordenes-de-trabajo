@@ -57,7 +57,8 @@ const stateHistorySchema = new Schema({
 
 const workOrderSchema = new Schema(
   {
-    codigo: { type: String, required: true, unique: true, immutable: true },
+    codigo: { type: String, required: true, immutable: true },
+    ownerJefeId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     titulo: { type: String, required: true, trim: true },
     equipoSector: { type: String, required: true, trim: true },
     prioridad: { type: String, enum: priorities, required: true },
@@ -89,6 +90,8 @@ const workOrderSchema = new Schema(
 );
 
 workOrderSchema.index({ estado: 1, prioridad: 1, equipoSector: 1 });
+workOrderSchema.index({ ownerJefeId: 1, codigo: 1 }, { unique: true });
+workOrderSchema.index({ ownerJefeId: 1, createdAt: -1 });
 workOrderSchema.index({ tecnicosAsignados: 1, creador: 1 });
 workOrderSchema.index({ "solicitudCambio.activa": 1 });
 workOrderSchema.index({ fechaProgramadaInicio: 1, fechaProgramadaFin: 1 });

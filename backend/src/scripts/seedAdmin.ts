@@ -1,8 +1,8 @@
 import dotenv from "dotenv";
-import mongoose from "mongoose";
+import mongoose, { Types } from "mongoose";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createUserSchema } from "../schemas/user.schema.js";
+import { createInitialAdminSchema } from "../schemas/user.schema.js";
 import { hashPassword } from "../services/password.service.js";
 import { User } from "../models/User.js";
 
@@ -37,7 +37,7 @@ function validateMongoUri(uri: string | undefined): string {
 
 async function seedAdmin(): Promise<void> {
   validateMongoUri(process.env.MONGODB_URI);
-  const input = createUserSchema.parse({
+  const input = createInitialAdminSchema.parse({
     nombre: process.env.ADMIN_NAME,
     email: process.env.ADMIN_EMAIL,
     password: process.env.ADMIN_PASSWORD,
@@ -50,18 +50,21 @@ async function seedAdmin(): Promise<void> {
     const { connectDatabase } = await import("../config/database.js");
     await connectDatabase();
     const users = mongoose.connection.useDb("mtto").model("User", User.schema);
-    await users.findOneAndUpdate(
-      { email: input.email },
+    const existing = await users.findOne({ email: input.email }).select("_id").lean();
+    const jefeId = existing?._id ?? new Types.ObjectId();
+    await users.updateOne(
+      { _id: jefeId },
       {
         $set: {
           nombre: input.nombre,
           email: input.email,
           passwordHash,
           rol: "JEFE",
-          activo: true
+          activo: true,
+          ownerJefeId: jefeId
         }
       },
-      { upsert: true, new: true, runValidators: true }
+      { upsert: true, runValidators: true }
     );
     console.info("Initial JEFE user created or updated in mtto.users");
   } finally {
