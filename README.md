@@ -121,7 +121,7 @@ Versiones recomendadas para desarrollo: Node.js 20 LTS, npm 10 y MongoDB Server 
 |---|---|---|
 | `PORT` | `backend/.env` | Puerto API; ejemplo `3001` |
 | `NODE_ENV` | `backend/.env` | `development`, `test` o `production` |
-| `MONGODB_URI` | `backend/.env` | URI de conexión a MongoDB local |
+| `MONGODB_URI` | `backend/.env` | URI de conexión a MongoDB local (base `mtto`) |
 | `JWT_SECRET` | `backend/.env` | Secreto JWT de al menos 32 caracteres; reemplazar el placeholder |
 | `JWT_EXPIRES_IN` | `backend/.env` | Vigencia del token, ejemplo `8h` |
 | `STORAGE_PROVIDER` | `backend/.env` | Usar `local` mientras no exista el adaptador object real |
@@ -198,6 +198,8 @@ El script `backend/src/seed/seed.ts` crea/actualiza estas cuentas y asigna `DEV_
 | TECNICO | `tecnico@mtto.local` |
 
 La contraseña se solicita a través de la variable local al ejecutar el seed; no se almacena en el repositorio. Estas cuentas son solo para desarrollo y no deben activarse en producción.
+
+Para crear usuarios demo en `mtto.users`, define temporalmente `DEV_SEED_PASSWORD` y ejecuta `npm run seed:demo-users -w backend`. Crea `jefe.demo@empresa.com`, `supervisor.demo@empresa.com` y `tecnico.demo@empresa.com`, hashea la contraseña y omite sin cambios cualquier cuenta existente. El comando no se puede ejecutar en producción.
 
 ## Scripts, pruebas y documentación técnica
 

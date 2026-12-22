@@ -186,7 +186,7 @@ Los valores listados son nombres y ejemplos seguros de plantillas; no copiar sec
 |---|---|---|
 | `PORT` | Backend | Puerto HTTP; default de código `3000`, ejemplo local `.env.example` `3001` |
 | `NODE_ENV` | Backend | `development`, `test`, `production`; default `development` |
-| `MONGODB_URI` | Backend | URI MongoDB; requerida |
+| `MONGODB_URI` | Backend | URI MongoDB requerida; la base local por defecto es `mtto` |
 | `JWT_SECRET` | Backend | Requerida, mínimo 32 caracteres |
 | `JWT_EXPIRES_IN` | Backend | Caducidad del JWT; default `8h` |
 | `CORS_ORIGINS` | Backend | Orígenes HTTP(S) exactos separados por coma; requerido en `production`, sin rutas ni credenciales |
